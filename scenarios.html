@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scenarios | EGRESS-CY</title>
+  <meta name="description" content="Precomputed wildfire evacuation scenarios: RSET, ASET and latest alert time.">
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/site.js" defer></script>
+</head>
+<body data-page="scenarios">
+<header id="site-header"></header>
+<main>
+  <h1>Scenarios</h1>
+  <p>Each scenario fixes an ignition point and weather, runs the fire and traffic models many times, and reports the distribution of outcomes. All results are precomputed; the site does not run a model.</p>
+
+  <h2>Results</h2>
+  <div id="scenario-out" class="box">Loading...</div>
+
+  <h2>How to read the columns</h2>
+  <table>
+    <tr><th>Column</th><th>Meaning</th></tr>
+    <tr><td>RSET median / P90</td><td>Required safe egress time: detection, alert, gathering, queueing and driving. Median and 90th percentile over the Monte Carlo runs.</td></tr>
+    <tr><td>ASET</td><td>Available safe egress time: when the fire makes the route or place untenable, minus a safety margin.</td></tr>
+    <tr><td>P(everyone out)</td><td>Share of runs in which all vehicles are out before their route closes.</td></tr>
+    <tr><td>Latest alert</td><td>The latest alert time that still keeps P(everyone out) at the chosen level.</td></tr>
+  </table>
+  <p class="muted">Every number is a model estimate with uncertainty, built on stated assumptions (see <a href="data.html">Data</a>).</p>
+</main>
+<footer id="site-footer"></footer>
+<script src="assets/scenarios.js"></script>
+</body>
+</html>

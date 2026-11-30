@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data | EGRESS-CY</title>
+  <meta name="description" content="Data sources, assumptions and validation of EGRESS-CY.">
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/site.js" defer></script>
+</head>
+<body data-page="data">
+<header id="site-header"></header>
+<main>
+  <h1>Data</h1>
+  <p>What the models are built on, what was assumed, and how the result is checked.</p>
+
+  <h2>Sources</h2>
+  <table>
+    <tr><th>Data</th><th>Source</th><th>Used for</th></tr>
+    <tr><td>Roads, buildings</td><td>OpenStreetMap</td><td>Road graph, population allocation</td></tr>
+    <tr><td>Population</td><td>Census totals per community</td><td>Allocated to buildings by footprint area</td></tr>
+    <tr><td>Terrain</td><td>Digital elevation model</td><td>Slope and aspect for fire spread</td></tr>
+    <tr><td>Land cover</td><td>WorldCover or CORINE</td><td>Fuel map via a documented crosswalk</td></tr>
+    <tr><td>Burned area</td><td>Sentinel-2 (dNBR), EFFIS outlines</td><td>Fire calibration and validation</td></tr>
+    <tr><td>Fire detections</td><td>NASA FIRMS</td><td>Front position over time</td></tr>
+    <tr><td>Weather</td><td>ERA5 reanalysis</td><td>Wind and humidity scenarios</td></tr>
+  </table>
+  <p class="muted">The exact products and versions will be listed here as each dataset is used.</p>
+
+  <h2>Assumptions</h2>
+  <p>Every filled-in or guessed value (for example lanes and speeds on untagged mountain roads) goes into an <code>ASSUMPTIONS</code> list that will be published here with the data. Local corrections to road attributes are welcome (see below).</p>
+
+  <h2>Validation</h2>
+  <p>The fire model is tuned on one fire and tested untouched on another. The coupled result is compared with the real timeline of orders and road closures of the July 2025 Limassol fire. A good fit on one fire does not prove the model, and this page will say so next to the numbers. <span class="status planned">planned</span></p>
+
+  <h2>Downloads</h2>
+  <p>Model exports will be published as open files in the <code>data/</code> folder of the repository, with their format described in <code>data/README.md</code>.</p>
+
+  <h2>Corrections and feedback</h2>
+  <p>If you know a road in the area that is wrongly mapped (width, lanes, surface, closed gates), the best fix is to edit <a href="https://www.openstreetmap.org/">OpenStreetMap</a> directly. You can also open an issue in the project repository.</p>
+</main>
+<footer id="site-footer"></footer>
+</body>
+</html>

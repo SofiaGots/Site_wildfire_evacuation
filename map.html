@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Map | EGRESS-CY</title>
+  <meta name="description" content="Road network, exits and bottlenecks of Troodos villages.">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/site.js" defer></script>
+</head>
+<body data-page="map">
+<header id="site-header"></header>
+<main>
+  <h1>Map</h1>
+  <p>Road network of the study valley with its exits and bottlenecks. Click a feature to see its properties.</p>
+  <div id="map" role="application" aria-label="Interactive map of the study area"></div>
+  <h2>Layers</h2>
+  <ul id="layer-status" class="muted"></ul>
+  <p class="muted">The layers come from model exports in <code>data/</code> (format in <code>data/README.md</code>). The view is only a rough overview of the Troodos mountains, not the study-area boundary.</p>
+</main>
+<footer id="site-footer"></footer>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="assets/map.js"></script>
+</body>
+</html>
