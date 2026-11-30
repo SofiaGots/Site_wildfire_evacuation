@@ -47,9 +47,16 @@
         type: "line",
         source: def.id,
         paint: {
-          // 'status' is optional: "closed" roads are drawn in amber.
-          "line-color": ["case", ["==", ["get", "status"], "closed"], "#e3b341", "#7ee787"],
-          "line-width": 2.5
+          // Amber = single point of failure for at least one village (or "closed" in a scenario).
+          "line-color": [
+            "case",
+            ["==", ["get", "critical"], true],
+            "#e3b341",
+            ["==", ["get", "status"], "closed"],
+            "#e3b341",
+            "#7ee787"
+          ],
+          "line-width": ["case", ["==", ["get", "critical"], true], 3.5, 2]
         }
       });
     } else if (def.id === "exits") {

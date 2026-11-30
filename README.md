@@ -17,6 +17,17 @@ This repository holds only the site. The models (road graph, traffic, fire sprea
 
 There is no build step: the site is plain HTML, CSS and JavaScript, plus [MapLibre GL JS](https://maplibre.org/) loaded from a CDN and OpenStreetMap raster tiles.
 
+## Build the map data
+
+The map reads real OpenStreetMap data prepared by a script that needs only Python 3 (no packages):
+
+```bash
+python3 tools/build_data.py          # downloads roads, analyses exits, writes data/*.geojson and data/meta.json
+python3 tools/test_build_data.py     # tests for the analysis
+```
+
+Run it on a machine with internet access. It prints what it found (villages, exits, single points of failure) so you can sanity-check it before committing the files. See `data/README.md` for what each number means.
+
 ## Run locally
 
 ```bash

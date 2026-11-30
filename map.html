@@ -15,6 +15,14 @@
   <h1>Map</h1>
   <p>Road network of the study valley with its exits and bottlenecks. Click a feature to see its properties.</p>
   <div id="map" role="application" aria-label="Interactive map of the study area"></div>
+  <h2>How to read it</h2>
+  <ul>
+    <li><strong style="color:#7ee787">Green line:</strong> drivable road in OpenStreetMap.</li>
+    <li><strong style="color:#e3b341">Thick amber line:</strong> a single point of failure: if it is cut, at least one village loses its only way out of the study box.</li>
+    <li><strong>Ringed dot:</strong> an exit, where a road leaves the study box.</li>
+    <li><strong style="color:#e3b341">Amber dot:</strong> a village, with the number of independent routes out.</li>
+  </ul>
+  <p class="muted">This is road topology only. It does not yet include capacity, traffic or fire, and roads are treated as two-way.</p>
   <h2>Layers</h2>
   <ul id="layer-status" class="muted"></ul>
   <p class="muted">The layers come from model exports in <code>data/</code> (format in <code>data/README.md</code>). The view is only a rough overview of the Troodos mountains, not the study-area boundary.</p>

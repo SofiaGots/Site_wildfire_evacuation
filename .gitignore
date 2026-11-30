@@ -2,3 +2,5 @@
 node_modules/
 .vscode/
 *.log
+data/raw/
+__pycache__/
