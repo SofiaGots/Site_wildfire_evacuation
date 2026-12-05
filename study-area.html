@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Study area | EGRESS-CY</title>
+  <meta name="description" content="The four Troodos villages studied by EGRESS-CY and how many independent roads lead out of each.">
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/site.js" defer></script>
+  <script src="assets/findings.js" defer></script>
+</head>
+<body data-page="study-area">
+<header id="site-header"></header>
+<main>
+  <h1>Study area</h1>
+  <p class="lede">Four villages on the southern slopes of the Troodos mountains, in the Limassol district: Malia, Lofou, Kividez and Monagri. This page measures the simplest thing first: how many separate roads lead out of each village.</p>
+
+  <h2>The villages</h2>
+  <p>Village positions and names come from OpenStreetMap. Kividez is mapped there as Pano Kivides. The July 2025 Limassol fire is the planned real event for checking the later fire and evacuation models. <a href="map.html">Open the map</a> to see the roads.</p>
+
+  <h2>How many ways out?</h2>
+  <p id="findings-summary" class="box">Loading the road analysis...</p>
+  <div id="village-table">Loading...</div>
+  <p class="muted" id="meta-line"></p>
+
+  <h2>How to read the table</h2>
+  <ul>
+    <li><strong>Routes out</strong> counts independent routes: routes that share no road stretch. Two routes that use the same bridge count as one.</li>
+    <li><strong>Three road sets</strong> show how much the answer depends on which roads count. <em>Paved roads</em> is every road class except dirt tracks and is the main figure. <em>Main roads only</em> keeps primary, secondary and tertiary roads, a cautious view. <em>With dirt tracks</em> is an optimistic view: a track may not be passable for an ordinary car in a fire.</li>
+    <li><strong>Single point of failure</strong> means a road stretch whose loss would cut the whole village off.</li>
+    <li><strong>The village</strong> is every road node within a few hundred metres of its centre, so a short street inside the village is not counted as a weak point while another street leads out.</li>
+  </ul>
+
+  <h2>What this does not tell you</h2>
+  <div class="box warn">
+    <strong>Limits.</strong>
+    <ul>
+      <li>Routes are checked only up to the edge of the study box, a few kilometres from the villages. Independent roads can still merge further downhill, and that is where a real bottleneck may appear.</li>
+      <li>Roads are treated as two-way, which makes the result optimistic.</li>
+      <li>Having two roads does not mean both can carry everyone. Capacity, traffic, fire and smoke are not included yet.</li>
+      <li>OpenStreetMap is built by volunteers and can be incomplete on mountain roads.</li>
+    </ul>
+  </div>
+
+  <h2>What comes next</h2>
+  <p>Next the project will test the same villages against fire: which roads a fire could close, and how long people would need to drive out. See the <a href="method.html">Method</a> page for the plan and <a href="data.html">Data</a> for sources. The files behind this page are open: <a href="data/villages.geojson">villages</a>, <a href="data/roads.geojson">roads</a>, <a href="data/exits.geojson">exits</a> and <a href="data/meta.json">settings</a>.</p>
+</main>
+<footer id="site-footer"></footer>
+</body>
+</html>

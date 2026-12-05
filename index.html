@@ -7,6 +7,7 @@
   <meta name="description" content="Open research on whether people can get out of Cyprus mountain villages in time during a wildfire, and how to make sure they can.">
   <link rel="stylesheet" href="assets/style.css">
   <script src="assets/site.js" defer></script>
+  <script src="assets/findings.js" defer></script>
 </head>
 <body data-page="home">
 <header id="site-header"></header>
@@ -28,10 +29,15 @@
 latest safe alert time = ASET - RSET   (with a safety margin)</code></pre>
   <p>The project estimates both sides with open data, traffic-flow and fire-spread models, and Monte Carlo runs that keep the uncertainty visible. See <a href="method.html">Method</a>.</p>
 
+  <h2>What we know so far</h2>
+  <p id="findings-summary" class="box">Loading the road analysis...</p>
+  <p>This is a first, simple measurement of the road network around four villages, before any fire or traffic model. <a href="study-area.html">See the numbers for each village and what they leave out</a>.</p>
+
   <h2>On this site</h2>
   <table>
-    <tr><th>Page</th><th>What it will show</th><th>Status</th></tr>
-    <tr><td><a href="map.html">Map</a></td><td>Road network, exits, bottlenecks, single points of failure, village vulnerability</td><td><span class="status planned">planned</span></td></tr>
+    <tr><th>Page</th><th>What it shows</th><th>Status</th></tr>
+    <tr><td><a href="study-area.html">Study area</a></td><td>The four villages and how many independent roads lead out of each</td><td><span class="status done">first version</span></td></tr>
+    <tr><td><a href="map.html">Map</a></td><td>Road network, exits and villages from OpenStreetMap</td><td><span class="status done">first version</span></td></tr>
     <tr><td><a href="scenarios.html">Scenarios</a></td><td>Fire arrival, road closures, queues, RSET vs ASET, latest alert time</td><td><span class="status planned">planned</span></td></tr>
     <tr><td><a href="method.html">Method</a></td><td>How the estimates are made, and what they leave out</td><td><span class="status done">draft</span></td></tr>
     <tr><td><a href="data.html">Data</a></td><td>Sources, assumptions, validation against the July 2025 Limassol fire</td><td><span class="status planned">planned</span></td></tr>
@@ -40,7 +46,7 @@ latest safe alert time = ASET - RSET   (with a safety margin)</code></pre>
   </table>
 
   <div class="box warn">
-    <strong>Status.</strong> The project is at an early stage. No model results have been published yet, and the map and scenario pages stay empty until they are. Nothing here is an official evacuation plan.
+    <strong>Status.</strong> The project is at an early stage. Only the road analysis is published so far. The fire and traffic models, scenarios, population and the survey are not, and the scenario page stays empty until they are. Nothing here is an official evacuation plan.
   </div>
 </main>
 <footer id="site-footer"></footer>

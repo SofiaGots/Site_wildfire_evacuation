@@ -2,6 +2,7 @@
 (function () {
   var pages = [
     ["index.html", "home", "Home"],
+    ["study-area.html", "study-area", "Study area"],
     ["map.html", "map", "Map"],
     ["scenarios.html", "scenarios", "Scenarios"],
     ["method.html", "method", "Method"],
