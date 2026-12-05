@@ -69,6 +69,18 @@ th { background: var(--panel); color: var(--muted); font-weight: 600; }
 .status.done { color: var(--accent); border-color: var(--accent); }
 
 #map { height: 70vh; min-height: 420px; border: 1px solid var(--line); margin-bottom: 1rem; }
+.village-marker { position: relative; width: 16px; height: 16px; cursor: pointer; }
+.village-marker .dot {
+  display: block; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--warn); border: 2px solid var(--bg); box-sizing: border-box;
+}
+.village-marker .label {
+  position: absolute; left: 20px; top: -1px; white-space: nowrap; pointer-events: none;
+  font: 700 13px var(--mono); color: #0d1117;
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 5px #fff;
+}
+.toggle { display: block; margin: 0 0 1rem; font-size: .9rem; }
+.toggle input { margin-right: .4rem; }
 .maplibregl-popup-content { background: var(--panel); color: var(--text); font: 13px/1.5 var(--mono); border: 1px solid var(--line); }
 .maplibregl-popup-tip { display: none; }
 
