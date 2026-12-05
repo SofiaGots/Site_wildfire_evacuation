@@ -90,3 +90,40 @@ footer { border-top: 1px solid var(--line); padding-top: 1rem; padding-bottom: 2
   body { font-size: 15px; }
   h1 { font-size: 1.4rem; }
 }
+
+/* ---- fire game ---- */
+.game { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 1rem; align-items: start; margin-bottom: 1.5rem; }
+.game #map { height: 68vh; min-height: 420px; margin-bottom: .5rem; }
+.panel h2 { margin: 1.2rem 0 .5rem; font-size: 1.05rem; }
+.panel h2:first-child { margin-top: 0; }
+.panel label { display: block; margin: 0 0 .8rem; font-size: .88rem; color: var(--muted); }
+.panel label output { float: right; color: var(--text); }
+.panel input[type="range"] { display: block; width: 100%; accent-color: var(--accent); }
+.panel select, .game button {
+  font: inherit; font-size: .9rem; background: var(--panel); color: var(--text);
+  border: 1px solid var(--line); padding: .3rem .6rem; border-radius: 0;
+}
+.panel select { display: block; margin-top: .2rem; max-width: 100%; }
+.game button { cursor: pointer; }
+.game button:hover:not(:disabled) { border-color: var(--accent); }
+.game button:disabled { opacity: .5; cursor: default; }
+.buttons { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .5rem; }
+.buttons button[aria-pressed="true"] { border-color: var(--warn); color: var(--warn); }
+.timebar { display: flex; gap: .6rem; align-items: center; }
+.timebar input { flex: 1; accent-color: var(--accent); }
+.timebar span { min-width: 6.5rem; text-align: right; font-size: .85rem; }
+#result p { margin: 0 0 .5rem; }
+#result .verdict { font-weight: 700; }
+#result .verdict.good { color: var(--accent); }
+#result .verdict.mid { color: var(--warn); }
+#result .verdict.bad { color: #ff7b72; }
+#result ul { margin: 0; padding-left: 1.1rem; font-size: .86rem; }
+details summary { cursor: pointer; margin-bottom: .6rem; font-size: .9rem; }
+.fire-marker { width: 16px; height: 16px; border-radius: 50%; background: #ff5a1f; border: 2px solid #fff; box-shadow: 0 0 10px 4px rgba(255, 90, 31, .7); }
+.car-marker { width: 14px; height: 14px; border-radius: 50%; background: #0969da; border: 2px solid #fff; box-shadow: 0 0 4px rgba(0, 0, 0, .6); }
+@media (max-width: 860px) {
+  .game { grid-template-columns: minmax(0, 1fr); }
+  .game #map { height: 55vh; }
+}
+body[data-page="game"] header, body[data-page="game"] main, body[data-page="game"] footer { max-width: 1180px; }
+body[data-page="game"] main > p, body[data-page="game"] main > ul, body[data-page="game"] main > .box { max-width: 78ch; }

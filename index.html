@@ -13,7 +13,8 @@
 <header id="site-header"></header>
 <main>
   <h1>Will people get out in time?</h1>
-  <p class="lede">EGRESS-CY is an open research project on wildfire evacuation of the mountain villages of Cyprus (Troodos). It estimates how long an evacuation takes, how long the roads stay usable, and how early the alert has to be for the first to beat the second.</p>
+  <p class="lede">EGRESS-CY is an open research project on wildfire evacuation of the mountain villages of Cyprus (Troodos). It aims to estimate how long an evacuation takes, how long the roads stay usable, and how early the alert has to be for the first to beat the second.</p>
+  <p><a href="game.html"><strong>&gt; Try the fire game</strong></a>: pick a village, drop a fire on the map and see whether people can drive out in time.</p>
 
   <h2>The problem</h2>
   <p>Many Troodos villages have one or two roads down the mountain. In a forest fire:</p>
@@ -27,7 +28,7 @@
   <p>People are safe if the time they need to get out (<strong>RSET</strong>) is shorter than the time the fire leaves them (<strong>ASET</strong>):</p>
   <pre><code>RSET &lt; ASET
 latest safe alert time = ASET - RSET   (with a safety margin)</code></pre>
-  <p>The project estimates both sides with open data, traffic-flow and fire-spread models, and Monte Carlo runs that keep the uncertainty visible. See <a href="method.html">Method</a>.</p>
+  <p>The plan is to estimate both sides with open data, traffic-flow and fire-spread models, and Monte Carlo runs that keep the uncertainty visible. Only the road analysis and a simplified fire game exist so far; see <a href="method.html">Method</a>.</p>
 
   <h2>What we know so far</h2>
   <p id="findings-summary" class="box">Loading the road analysis...</p>
@@ -36,17 +37,18 @@ latest safe alert time = ASET - RSET   (with a safety margin)</code></pre>
   <h2>On this site</h2>
   <table>
     <tr><th>Page</th><th>What it shows</th><th>Status</th></tr>
+    <tr><td><a href="game.html">Fire game</a></td><td>Place a fire, pick a village, see the fastest way out, the time it takes and who gets cut off</td><td><span class="status done">first version</span></td></tr>
     <tr><td><a href="study-area.html">Study area</a></td><td>The four villages and how many independent roads lead out of each</td><td><span class="status done">first version</span></td></tr>
     <tr><td><a href="map.html">Map</a></td><td>Road network, exits and villages from OpenStreetMap</td><td><span class="status done">first version</span></td></tr>
     <tr><td><a href="scenarios.html">Scenarios</a></td><td>Fire arrival, road closures, queues, RSET vs ASET, latest alert time</td><td><span class="status planned">planned</span></td></tr>
-    <tr><td><a href="method.html">Method</a></td><td>How the estimates are made, and what they leave out</td><td><span class="status done">draft</span></td></tr>
-    <tr><td><a href="data.html">Data</a></td><td>Sources, assumptions, validation against the July 2025 Limassol fire</td><td><span class="status planned">planned</span></td></tr>
+    <tr><td><a href="method.html">Method</a></td><td>How the road analysis is done, the plan for the models, and what they leave out</td><td><span class="status done">draft</span></td></tr>
+    <tr><td><a href="data.html">Data</a></td><td>Sources used and planned, assumptions, downloads; validation is planned</td><td><span class="status done">first version</span></td></tr>
     <tr><td><a href="residents.html">Residents</a></td><td>Village pages for the people who live there</td><td><span class="status planned">planned</span></td></tr>
     <tr><td><a href="log.html">Log</a></td><td>Progress notes</td><td><span class="status done">live</span></td></tr>
   </table>
 
   <div class="box warn">
-    <strong>Status.</strong> The project is at an early stage. Only the road analysis is published so far. The fire and traffic models, scenarios, population and the survey are not, and the scenario page stays empty until they are. Nothing here is an official evacuation plan.
+    <strong>Status.</strong> The project is at an early stage. Only the road analysis and a simplified game are published so far. The full fire and traffic models, scenarios, population and the survey are not, and the scenario page stays empty until they are. The game uses deliberately simple fire and traffic rules. Nothing here is an official evacuation plan.
   </div>
 </main>
 <footer id="site-footer"></footer>

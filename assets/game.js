@@ -1,0 +1,404 @@
+// The fire game: page logic. The maths is in gamecore.js; this file only reads inputs, draws and writes text.
+// All text is put into the page with textContent, never as HTML.
+(function () {
+  "use strict";
+  var G = window.GameCore;
+  var HORIZON = 180; // minutes on the time slider
+
+  function $(id) { return document.getElementById(id); }
+  function fmt(x) { return String(Math.round(x * 10) / 10); }
+  function whole(x) { return String(Math.round(x)); }
+
+  var DEFAULTS = { village: null, fire: null, windFrom: 270, windKmh: 15, headKmh: 3, delay: 15, spread: 10, cars: 150, capacity: 800, t: 0 };
+  var state = JSON.parse(JSON.stringify(DEFAULTS));
+  var graph = null, starts = {}, meta = null, map = null, sim = null;
+  var fireMarker = null, carMarker = null, markers = {};
+  var lastClosedCount = -1, playing = false, lastFrame = 0;
+  var EMPTY = { type: "FeatureCollection", features: [] };
+
+  // ---------------------------------------------------------------- controls
+  var CONTROLS = [
+    { id: "wind-from", key: "windFrom", out: null },
+    { id: "wind-speed", key: "windKmh", out: function (v) { return v + " km/h"; } },
+    { id: "fire-speed", key: "headKmh", out: null },
+    { id: "delay", key: "delay", out: function (v) { return v === 0 ? "at once" : "after " + v + " min"; } },
+    { id: "spread", key: "spread", out: function (v) { return v === 0 ? "at once" : v + " min"; } },
+    { id: "cars", key: "cars", out: function (v) { return String(v); } },
+    { id: "capacity", key: "capacity", out: function (v) { return v + " per hour"; } }
+  ];
+  function showControls() {
+    CONTROLS.forEach(function (c) {
+      $(c.id).value = String(state[c.key]);
+      if (c.out) $(c.id + "-out").textContent = c.out(state[c.key]);
+    });
+  }
+  CONTROLS.forEach(function (c) {
+    $(c.id).addEventListener("input", function () {
+      state[c.key] = Number($(c.id).value);
+      if (c.out) $(c.id + "-out").textContent = c.out(state[c.key]);
+      changed();
+    });
+  });
+
+  // ---------------------------------------------------------------- shareable link
+  var HASH_KEYS = { v: "village", wf: "windFrom", ws: "windKmh", fs: "headKmh", d: "delay", sp: "spread", c: "cars", cap: "capacity" };
+  function readHash() {
+    var h = location.hash.replace(/^#/, "");
+    if (!h) return;
+    var lat = null, lon = null;
+    h.split("&").forEach(function (kv) {
+      var i = kv.indexOf("=");
+      if (i < 1) return;
+      var k = kv.slice(0, i), v = decodeURIComponent(kv.slice(i + 1));
+      if (k === "lat") lat = Number(v);
+      else if (k === "lon") lon = Number(v);
+      else if (k === "v") { if (starts[v]) state.village = v; }
+      else if (HASH_KEYS[k]) {
+        var n = Number(v), input = $(CONTROLS.filter(function (c) { return c.key === HASH_KEYS[k]; })[0].id);
+        if (!isFinite(n) || v === "") return;
+        if (input.tagName === "SELECT") {
+          if (Array.prototype.some.call(input.options, function (o) { return Number(o.value) === n; })) state[HASH_KEYS[k]] = n;
+        } else if (n >= Number(input.min) && n <= Number(input.max)) state[HASH_KEYS[k]] = n;
+      }
+    });
+    if (isFinite(lat) && isFinite(lon) && lat !== null && lon !== null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) state.fire = [lon, lat];
+  }
+  function writeHash() {
+    var parts = ["v=" + encodeURIComponent(state.village)];
+    if (state.fire) parts.push("lat=" + state.fire[1].toFixed(5), "lon=" + state.fire[0].toFixed(5));
+    Object.keys(HASH_KEYS).forEach(function (k) { if (k !== "v") parts.push(k + "=" + state[HASH_KEYS[k]]); });
+    try { history.replaceState(null, "", "#" + parts.join("&")); } catch (e) { /* not important */ }
+  }
+
+  // ---------------------------------------------------------------- computation
+  function compute() {
+    if (!state.fire || !graph) { sim = null; return; }
+    var s = starts[state.village];
+    var fire = G.makeFire(graph, { lon: state.fire[0], lat: state.fire[1], windFromDeg: state.windFrom, windKmh: state.windKmh, headKmh: state.headKmh });
+    var closing = G.closingTimes(graph, fire);
+    var convoy = G.simulateConvoy(graph, s.node, closing, { startMin: state.delay, cars: state.cars, spreadMin: state.spread, capacityPerHour: state.capacity });
+    var first = G.fastestEscape(graph, s.node, convoy.firstStartMin, closing);
+    var last = convoy.lastEscapedStartMin === null ? null : G.fastestEscape(graph, s.node, convoy.lastEscapedStartMin, closing);
+    var order = G.closureOrder(graph, closing, HORIZON);
+    var times = order.map(function (e) { return closing.edge[e]; });
+    var features = order.map(function (e) {
+      var a = graph.eu[e], b = graph.ev[e];
+      return { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [[graph.lon[a], graph.lat[a]], [graph.lon[b], graph.lat[b]]] } };
+    });
+    sim = {
+      fire: fire, closing: closing, convoy: convoy, first: first, last: last, order: order, times: times, features: features,
+      latest: G.latestDeparture(graph, s.node, closing, HORIZON),
+      villageFire: fire.arrival(graph.x[s.node], graph.y[s.node]),
+      base: s.base
+    };
+  }
+
+  // ---------------------------------------------------------------- text
+  function el(tag, text, cls) {
+    var e = document.createElement(tag);
+    if (text !== undefined) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  }
+  function renderResult() {
+    var box = $("result");
+    box.textContent = "";
+    var s = starts[state.village];
+    if (!s) return;
+    var base = s.base;
+    if (!sim) {
+      box.appendChild(el("p", "Click the map to place a fire.", "verdict"));
+      if (base && base.ok) box.appendChild(el("p", "Without a fire, the fastest way out of " + state.village + " is " + fmt(base.lengthM / 1000) + " km, about " + whole(base.minutes) + " minutes by car."));
+      return;
+    }
+    var c = sim.convoy, v, cls;
+    if (!sim.first.ok && sim.first.reason === "start-burning") {
+      v = "The fire reaches " + state.village + " before anyone sets off."; cls = "bad";
+    } else if (c.escaped === c.cars) {
+      v = "All " + c.cars + " cars get out."; cls = "good";
+    } else if (c.escaped > 0) {
+      v = c.escaped + " of " + c.cars + " cars get out. " + (c.cars - c.escaped) + " are cut off."; cls = "mid";
+    } else {
+      v = "No way out: the fire cuts " + state.village + " off before the first car is through."; cls = "bad";
+    }
+    box.appendChild(el("p", v, "verdict " + cls));
+    var ul = el("ul");
+    function line(t) { ul.appendChild(el("li", t)); }
+    if (base && base.ok) line("Without the fire: " + fmt(base.lengthM / 1000) + " km, about " + whole(base.minutes) + " min to the edge of the map.");
+    line(sim.villageFire <= HORIZON ? "The fire front reaches the village centre at minute " + whole(sim.villageFire) + "." : "The fire does not reach the village centre within " + HORIZON + " minutes.");
+    if (sim.first.ok) {
+      var extra = base && base.ok ? sim.first.minutes - base.minutes : 0;
+      var same = base && base.ok && Math.abs(sim.first.lengthM - base.lengthM) < 1;
+      line("First car sets off at minute " + whole(c.firstStartMin) + ": " + fmt(sim.first.lengthM / 1000) + " km, " + whole(sim.first.minutes) + " min" +
+        (same ? ", the same route as without the fire." : extra > 0.5 ? ", a detour that costs " + whole(extra) + " extra min." : "."));
+    } else if (sim.first.reason === "blocked") {
+      line("At minute " + whole(c.firstStartMin) + " every road out is already closed.");
+    }
+    if (c.escaped > 0) {
+      line("The last car that gets out sets off " + whole(c.lastQueueMin) + " min after it wanted to (queue at the village exit) and is out at minute " + whole(c.lastOut) + ".");
+    }
+    if (sim.latest === null) line("Not even leaving at minute 0 works: the way out is already cut.");
+    else if (sim.latest === Infinity) line("Whenever a single car sets off in the first " + HORIZON + " minutes, there is still an open way out.");
+    else line("A single car has to set off by minute " + sim.latest + " at the latest.");
+    box.appendChild(ul);
+  }
+
+  // ---------------------------------------------------------------- map drawing
+  function setSource(id, data) {
+    var src = map.getSource(id);
+    if (src) src.setData(data);
+  }
+  function lineFeature(res) {
+    if (!res || !res.ok) return EMPTY;
+    return { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: res.path.map(function (n) { return [graph.lon[n], graph.lat[n]]; }) } };
+  }
+  function drawRoutes() {
+    if (!map || !map.getSource("route-base")) return;
+    var s = starts[state.village];
+    setSource("route-base", sim ? lineFeature(s.base) : EMPTY);
+    setSource("route-first", sim ? lineFeature(sim.first) : EMPTY);
+    var differs = sim && sim.last && sim.first.ok && sim.last.ok && Math.abs(sim.last.lengthM - sim.first.lengthM) > 1;
+    setSource("route-last", differs ? lineFeature(sim.last) : EMPTY);
+    lastClosedCount = -1;
+  }
+  function drawTime() {
+    $("time-label").textContent = "Minute " + whole(state.t);
+    if (!map || !map.getSource("fire")) return;
+    if (!sim) {
+      setSource("fire", EMPTY);
+      setSource("closed", EMPTY);
+      if (carMarker) carMarker.getElement().style.display = "none";
+      return;
+    }
+    if (state.t > 0) {
+      setSource("fire", { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [sim.fire.outline(state.t)] } });
+    } else setSource("fire", EMPTY);
+    var lo = 0, hi = sim.times.length;
+    while (lo < hi) {
+      var mid = (lo + hi) >> 1;
+      if (sim.times[mid] <= state.t) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo !== lastClosedCount) {
+      lastClosedCount = lo;
+      setSource("closed", { type: "FeatureCollection", features: sim.features.slice(0, lo) });
+    }
+    moveCar();
+  }
+  function moveCar() {
+    var node = carMarker.getElement();
+    if (!sim || !sim.first.ok) { node.style.display = "none"; return; }
+    var r = sim.first, t = state.t, i = 0;
+    node.style.display = "block";
+    var a, b, f = 0;
+    if (t <= r.times[0]) { a = b = r.path[0]; }
+    else if (t >= r.times[r.times.length - 1]) { a = b = r.path[r.path.length - 1]; }
+    else {
+      while (r.times[i + 1] < t) i++;
+      a = r.path[i];
+      b = r.path[i + 1];
+      f = (t - r.times[i]) / (r.times[i + 1] - r.times[i]);
+    }
+    carMarker.setLngLat([graph.lon[a] + (graph.lon[b] - graph.lon[a]) * f, graph.lat[a] + (graph.lat[b] - graph.lat[a]) * f]);
+  }
+  function drawFireMarker() {
+    if (!map) return;
+    if (!state.fire) { if (fireMarker) { fireMarker.remove(); fireMarker = null; } return; }
+    if (!fireMarker) {
+      var d = document.createElement("div");
+      d.className = "fire-marker";
+      fireMarker = new maplibregl.Marker({ element: d });
+    }
+    fireMarker.setLngLat(state.fire).addTo(map);
+  }
+  function drawVillageButtons() {
+    Array.prototype.forEach.call($("village-buttons").children, function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-village") === state.village ? "true" : "false");
+    });
+    Object.keys(markers).forEach(function (n) {
+      markers[n].getElement().style.opacity = n === state.village ? "1" : "0.65";
+    });
+  }
+
+  function changed() {
+    compute();
+    renderResult();
+    drawFireMarker();
+    drawRoutes();
+    drawTime();
+    drawVillageButtons();
+    $("time").disabled = !sim;
+    $("play").disabled = !sim;
+    writeHash();
+  }
+
+  // ---------------------------------------------------------------- time slider and play
+  $("time").addEventListener("input", function () {
+    state.t = Number($("time").value);
+    drawTime();
+  });
+  function frame(now) {
+    if (!playing) return;
+    var dt = Math.min(0.1, (now - lastFrame) / 1000);
+    lastFrame = now;
+    state.t = Math.min(HORIZON, state.t + dt * 6); // 6 game minutes per second
+    $("time").value = String(state.t);
+    drawTime();
+    if (state.t >= HORIZON) stop();
+    else requestAnimationFrame(frame);
+  }
+  function stop() { playing = false; $("play").textContent = "Play"; }
+  $("play").addEventListener("click", function () {
+    if (playing) { stop(); return; }
+    if (state.t >= HORIZON) state.t = 0;
+    playing = true;
+    $("play").textContent = "Pause";
+    lastFrame = performance.now();
+    requestAnimationFrame(frame);
+  });
+
+  // ---------------------------------------------------------------- random fire
+  $("random-fire").addEventListener("click", function () {
+    // A fire somewhere along the village's usual way out, pushed by a wind that blows roughly toward the village.
+    var s = starts[state.village], route = s.base && s.base.ok ? s.base.path : [], cands = [];
+    for (var i = 0; i < route.length; i++) {
+      var n0 = route[i], d = Math.hypot(graph.x[n0] - graph.x[s.node], graph.y[n0] - graph.y[s.node]);
+      if (d > 600 && !graph.outside[n0]) cands.push(n0);
+    }
+    if (!cands.length) return;
+    var n = cands[Math.floor(Math.random() * cands.length)];
+    state.fire = [graph.lon[n], graph.lat[n]];
+    var bearing = (Math.atan2(graph.x[s.node] - graph.x[n], graph.y[s.node] - graph.y[n]) * 180) / Math.PI; // fire -> village
+    var wind = bearing + 180 + (Math.random() - 0.5) * 90; // wind blows FROM the opposite side
+    state.windFrom = Math.round((((wind % 360) + 360) % 360) / 45) * 45 % 360;
+    state.windKmh = 10 + 5 * Math.floor(Math.random() * 6);
+    state.headKmh = [3, 3, 6][Math.floor(Math.random() * 3)];
+    state.delay = [10, 20, 30, 45][Math.floor(Math.random() * 4)];
+    showControls();
+    changed();
+  });
+
+  // ---------------------------------------------------------------- start up
+  function fail(msg) {
+    var box = $("result");
+    box.textContent = msg;
+  }
+  function getJSON(url) {
+    return fetch(url).then(function (r) {
+      if (!r.ok) throw new Error(url + " (HTTP " + r.status + ")");
+      return r.json();
+    });
+  }
+
+  function listAssumptions() {
+    var A = G.ASSUMPTIONS, ul = $("game-assumptions");
+    var sp = A.speedKmh;
+    [
+      "Driving speed by road class, in km/h: residential " + sp.residential + ", unclassified " + sp.unclassified + ", tertiary " + sp.tertiary + ", secondary " + sp.secondary + ", primary " + sp.primary + ". Everyone drives at these speeds; smoke and bends do not slow anyone.",
+      "A road counts as closed from " + A.safetyMarginMin + " minutes before the fire front reaches it.",
+      "The fire starts where you click, at minute 0, and spreads as an ellipse stretched downwind. Wind and fire speed are your choices, not forecasts.",
+      "Cars leave the village one by one through a single road at the capacity above. All of them take the fastest open route.",
+      "Everyone starts from the road point nearest the village centre. “Out” means reaching the edge of the map area."
+    ].forEach(function (t) { ul.appendChild(el("li", t)); });
+  }
+
+  function setupMap() {
+    var b = meta.box;
+    map = new maplibregl.Map({
+      container: "map",
+      bounds: [[b.west, b.south], [b.east, b.north]],
+      fitBoundsOptions: { padding: 20 },
+      style: {
+        version: 8,
+        sources: { osm: { type: "raster", tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], tileSize: 256, maxzoom: 19, attribution: "&copy; OpenStreetMap contributors" } },
+        layers: [{ id: "osm", type: "raster", source: "osm" }]
+      }
+    });
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+    map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
+    return new Promise(function (resolve) { map.on("load", resolve); });
+  }
+
+  function addLayers(roads) {
+    function addLine(id, paint, data) {
+      map.addSource(id, { type: "geojson", data: data || EMPTY });
+      map.addLayer({ id: id, type: "line", source: id, layout: { "line-join": "round", "line-cap": "round" }, paint: paint });
+    }
+    map.addSource("fire", { type: "geojson", data: EMPTY });
+    map.addLayer({ id: "fire-fill", type: "fill", source: "fire", paint: { "fill-color": "#ff5a1f", "fill-opacity": 0.35 } });
+    map.addLayer({ id: "fire-line", type: "line", source: "fire", paint: { "line-color": "#c2410c", "line-width": 2 } });
+    addLine("roads", { "line-color": "#2da44e", "line-width": ["match", ["get", "highway"], ["primary", "secondary", "tertiary"], 2.5, 1.2], "line-opacity": 0.85 }, roads);
+    addLine("closed", { "line-color": "#d1242f", "line-width": 4 });
+    addLine("route-base", { "line-color": "#57606a", "line-width": 3, "line-dasharray": [1, 2] });
+    addLine("route-last", { "line-color": "#bf8700", "line-width": 4, "line-dasharray": [2, 1.5] });
+    addLine("route-first", { "line-color": "#0969da", "line-width": 5 });
+
+    var d = document.createElement("div");
+    d.className = "car-marker";
+    d.style.display = "none";
+    carMarker = new maplibregl.Marker({ element: d }).setLngLat([meta.box.west, meta.box.south]).addTo(map);
+  }
+
+  function addVillages(list) {
+    list.forEach(function (name) {
+      var s = starts[name];
+      var wrap = document.createElement("div");
+      wrap.className = "village-marker";
+      var dot = el("span", undefined, "dot"), label = el("span", name, "label");
+      wrap.appendChild(dot);
+      wrap.appendChild(label);
+      wrap.addEventListener("click", function (ev) { ev.stopPropagation(); selectVillage(name); });
+      markers[name] = new maplibregl.Marker({ element: wrap }).setLngLat([s.lon, s.lat]).addTo(map);
+      var b = el("button", name);
+      b.type = "button";
+      b.setAttribute("data-village", name);
+      b.addEventListener("click", function () { selectVillage(name); });
+      $("village-buttons").appendChild(b);
+    });
+  }
+
+  function selectVillage(name) {
+    state.village = name;
+    var s = starts[name];
+    map.easeTo({ center: [s.lon, s.lat], zoom: 12.2 });
+    changed();
+  }
+
+  Promise.all([getJSON("data/roads.geojson"), getJSON("data/villages.geojson"), getJSON("data/meta.json")])
+    .then(function (res) {
+      var roads = res[0], villages = res[1];
+      meta = res[2];
+      if (typeof maplibregl === "undefined") throw new Error("The map library did not load (is the internet connection blocked?)");
+      graph = G.buildGraph(roads, meta.box);
+      var mask = G.largestComponent(graph), names = [];
+      villages.features.forEach(function (f) {
+        var p = f.geometry.coordinates, snap = G.nearestNode(graph, p[0], p[1], mask);
+        var name = f.properties.name;
+        starts[name] = { node: snap.node, lon: p[0], lat: p[1], base: G.fastestEscape(graph, snap.node, 0, null) };
+        names.push(name);
+      });
+      state.village = names[0];
+      listAssumptions();
+      return setupMap().then(function () {
+        addLayers(roads);
+        addVillages(names);
+        readHash();
+        showControls();
+        map.on("click", function (e) {
+          var t = e.originalEvent && e.originalEvent.target;
+          if (t && t.closest && t.closest(".village-marker")) return; // a click on a village selects it
+          state.fire = [e.lngLat.lng, e.lngLat.lat];
+          changed();
+        });
+        $("random-fire").disabled = false;
+        changed();
+        if (state.fire || location.hash.indexOf("v=") !== -1) {
+          var s = starts[state.village];
+          map.jumpTo({ center: [s.lon, s.lat], zoom: 12.2 });
+        }
+      });
+    })
+    .catch(function (err) {
+      fail("The game could not start: " + err.message + ". Open the site through a web server and check that the files in data/ exist.");
+    });
+})();
