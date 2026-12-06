@@ -6,6 +6,8 @@
 (function (root) {
   "use strict";
 
+  var VERSION = 3; // bump when the engine's interface changes; game.js checks it
+
   var ASSUMPTIONS = {
     // Free-flow driving speed in km/h by OpenStreetMap road class. Rough values for narrow mountain roads.
     speedKmh: {
@@ -16,9 +18,14 @@
     defaultSpeedKmh: 25,
     // A road becomes unusable this many minutes before the fire front reaches it (smoke, heat, embers).
     safetyMarginMin: 3,
+    // Cars also keep at least this far from the burning area (smoke, radiant heat, embers, a wind shift).
+    safetyBufferM: 400,
     // Fire shape: the standard wind-driven ellipse (Anderson 1983). Wind near the flames is taken as 40 % of the wind speed.
     midflameFactor: 0.4,
     maxLengthToBreadth: 8,
+    // Speed of the head of the fire = base speed of the vegetation x (1 + wind speed / this many km/h).
+    // A rule of thumb chosen so that stronger wind means a faster and bigger fire; real fire behaviour also depends on fuel and slope.
+    windSpeedScaleKmh: 4,
     // Cars leaving a village are served one by one at this rate (one narrow road out).
     defaultCapacityPerHour: 800
   };
@@ -128,19 +135,28 @@
   }
 
   // ---------------------------------------------------------------------- fire
-  // p: { lon, lat, windFromDeg (compass degrees the wind blows FROM), windKmh, headKmh (spread speed downwind) }
+  // p: { lon, lat, windFromDeg (compass degrees the wind blows FROM), windKmh, baseKmh (speed in calm wind) }
+  // For tests, headKmh (speed of the head of the fire) may be given instead of baseKmh.
   function makeFire(g, p) {
     var c = g.proj.fwd(p.lon, p.lat);
     var U = p.windKmh * 0.621371 * ASSUMPTIONS.midflameFactor; // mph, as the formula expects
     var LB = 0.936 * Math.exp(0.2566 * U) + 0.461 * Math.exp(-0.1548 * U) - 0.397;
     LB = Math.min(ASSUMPTIONS.maxLengthToBreadth, Math.max(1, LB));
     var ecc = Math.sqrt(1 - 1 / (LB * LB));
-    var R = (p.headKmh * 1000) / 60; // metres per minute at the head of the fire
+    var head = p.headKmh !== undefined ? p.headKmh : p.baseKmh * (1 + p.windKmh / ASSUMPTIONS.windSpeedScaleKmh);
+    var R = (head * 1000) / 60; // metres per minute at the head of the fire
     var toward = (((p.windFromDeg + 180) % 360) * Math.PI) / 180;
 
     // Minutes after ignition until the fire front reaches (x, y), for a fire that started at the ignition point.
-    function arrival(x, y) {
+    // With bufferM > 0 it gives the minute the fire is within that many metres of the point (the burning area grown outward).
+    function arrival(x, y, bufferM) {
       var dx = x - c.x, dy = y - c.y, d = Math.hypot(dx, dy);
+      if (bufferM) {
+        if (d <= bufferM) return 0;
+        dx *= (d - bufferM) / d;
+        dy *= (d - bufferM) / d;
+        d -= bufferM;
+      }
       if (d === 0) return 0;
       var theta = Math.atan2(dx, dy) - toward; // angle from the downwind direction
       return (d * (1 - ecc * Math.cos(theta))) / (R * (1 - ecc));
@@ -156,20 +172,21 @@
       }
       return out;
     }
-    return { arrival: arrival, outline: outline, lengthToBreadth: LB, eccentricity: ecc, headMPerMin: R, params: p };
+    return { arrival: arrival, outline: outline, lengthToBreadth: LB, eccentricity: ecc, headKmh: head, headMPerMin: R, params: p };
   }
 
   // For every node and every edge: the minute from which it is unusable (fire arrival minus the safety margin).
-  function closingTimes(g, fire, marginMin) {
+  function closingTimes(g, fire, marginMin, bufferM) {
     var margin = marginMin === undefined ? ASSUMPTIONS.safetyMarginMin : marginMin;
+    var buffer = bufferM === undefined ? ASSUMPTIONS.safetyBufferM : bufferM;
     var node = new Float64Array(g.n), mid = new Float64Array(g.eu.length), edge = new Float64Array(g.eu.length);
-    for (var i = 0; i < g.n; i++) node[i] = fire.arrival(g.x[i], g.y[i]) - margin;
+    for (var i = 0; i < g.n; i++) node[i] = fire.arrival(g.x[i], g.y[i], buffer) - margin;
     for (var e = 0; e < g.eu.length; e++) {
       var a = g.eu[e], b = g.ev[e];
-      mid[e] = fire.arrival((g.x[a] + g.x[b]) / 2, (g.y[a] + g.y[b]) / 2) - margin;
+      mid[e] = fire.arrival((g.x[a] + g.x[b]) / 2, (g.y[a] + g.y[b]) / 2, buffer) - margin;
       edge[e] = Math.min(node[a], node[b], mid[e]);
     }
-    return { node: node, mid: mid, edge: edge, margin: margin };
+    return { node: node, mid: mid, edge: edge, margin: margin, buffer: buffer };
   }
 
   // ---------------------------------------------------------------------- routing
@@ -273,11 +290,14 @@
   // o: { startMin, cars, spreadMin (how long people take to set off), capacityPerHour }
   function simulateConvoy(g, start, closing, o) {
     var cap = o.capacityPerHour || ASSUMPTIONS.defaultCapacityPerHour, gap = 60 / cap;
+    var list = o.detail ? [] : null;
     var cache = new Map(), escaped = 0, first = null, lastArrive = null, lastWait = 0, lastBin = null, prevDepart = -Infinity, failedFrom = null;
     for (var i = 0; i < o.cars; i++) {
       var wish = o.startMin + (o.spreadMin * (i + 0.5)) / o.cars;
       var depart = Math.max(wish, prevDepart + gap);
       prevDepart = depart;
+      var rec = { wish: wish, depart: depart, bin: null, route: null };
+      if (list) list.push(rec);
       if (failedFrom !== null) continue; // later cars can only do worse
       var bin = Math.ceil(depart * 2) / 2; // half-minute steps, rounded up (cautious)
       var r = cache.get(bin);
@@ -291,11 +311,13 @@
         lastArrive = r.arrive;
         lastWait = depart - wish;
         lastBin = bin;
+        rec.bin = bin;
+        rec.route = r;
       } else failedFrom = i;
     }
     return {
       cars: o.cars, escaped: escaped, firstOut: first, lastOut: lastArrive, lastQueueMin: lastWait,
-      lastDepartMin: prevDepart, firstStartMin: Math.ceil((o.startMin + (o.spreadMin * 0.5) / o.cars) * 2) / 2, lastEscapedStartMin: lastBin
+      lastDepartMin: prevDepart, list: list, firstStartMin: Math.ceil((o.startMin + (o.spreadMin * 0.5) / o.cars) * 2) / 2, lastEscapedStartMin: lastBin
     };
   }
 
@@ -308,7 +330,7 @@
   }
 
   var api = {
-    ASSUMPTIONS: ASSUMPTIONS, makeProjection: makeProjection, buildGraph: buildGraph,
+    VERSION: VERSION, ASSUMPTIONS: ASSUMPTIONS, makeProjection: makeProjection, buildGraph: buildGraph,
     largestComponent: largestComponent, nearestNode: nearestNode, makeFire: makeFire,
     closingTimes: closingTimes, fastestEscape: fastestEscape, latestDeparture: latestDeparture,
     simulateConvoy: simulateConvoy, closureOrder: closureOrder

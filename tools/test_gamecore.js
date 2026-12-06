@@ -136,6 +136,56 @@ test("convoy: one car matches the single-car route; more cars take longer; later
   });
 });
 
+test("routes keep at least the safety buffer from the fire's start and arrive before the fire does", () => {
+  let checked = 0;
+  Object.values(starts).forEach((s) => {
+    const base = G.fastestEscape(g, s.start.node, 0, null);
+    [0.3, 0.5, 0.7].forEach((frac) => {
+      const p = base.path[Math.floor(base.path.length * frac)];
+      const f = G.makeFire(g, { lon: g.lon[p], lat: g.lat[p], windFromDeg: 270, windKmh: 15, headKmh: 3 });
+      const cl = G.closingTimes(g, f);
+      assert.strictEqual(cl.buffer, G.ASSUMPTIONS.safetyBufferM);
+      const r = G.fastestEscape(g, s.start.node, 20, cl);
+      if (!r.ok) return;
+      checked++;
+      const c = g.proj.fwd(g.lon[p], g.lat[p]);
+      r.path.forEach((q, i) => {
+        assert(Math.hypot(g.x[q] - c.x, g.y[q] - c.y) >= G.ASSUMPTIONS.safetyBufferM - 1e-6);
+        assert(f.arrival(g.x[q], g.y[q]) - r.times[i] >= G.ASSUMPTIONS.safetyMarginMin - 1e-6);
+      });
+    });
+  });
+  assert(checked >= 4, "too few routes checked: " + checked);
+});
+
+test("stronger wind means a faster and bigger fire, for every vegetation setting", () => {
+  const area = (poly) => {
+    const pts = poly.map(([lo, la]) => g.proj.fwd(lo, la));
+    let a = 0;
+    for (let i = 1; i < pts.length; i++) a += pts[i - 1].x * pts[i].y - pts[i].x * pts[i - 1].y;
+    return Math.abs(a) / 2;
+  };
+  [0.25, 0.5, 0.8].forEach((base) => {
+    let prevArea = 0, prevHead = 0;
+    [0, 10, 20, 30, 40, 60].forEach((w) => {
+      const f = G.makeFire(g, { lon: 32.85, lat: 34.79, windFromDeg: 270, windKmh: w, baseKmh: base });
+      const a = area(f.outline(30, 360));
+      assert(f.headKmh >= prevHead, "head speed must not fall with wind");
+      assert(a >= prevArea * 0.98, `area fell with wind: base ${base}, wind ${w}: ${a} < ${prevArea}`);
+      prevArea = a;
+      prevHead = f.headKmh;
+    });
+  });
+});
+
+test("convoy detail lists every car, with a route exactly for those that get out", () => {
+  const s = starts.Malia;
+  const r = G.simulateConvoy(g, s.start.node, null, { startMin: 0, cars: 50, spreadMin: 10, capacityPerHour: 800, detail: true });
+  assert.strictEqual(r.list.length, 50);
+  assert.strictEqual(r.list.filter((c) => c.route && c.route.ok).length, r.escaped);
+  r.list.forEach((c) => { assert(c.depart >= c.wish - 1e-9); assert(c.bin >= c.depart - 1e-9); });
+});
+
 test("closure order is sorted and covers only edges that close in time", () => {
   const c = starts.Monagri;
   const f = G.makeFire(g, { lon: c.lon, lat: c.lat, windFromDeg: 0, windKmh: 15, headKmh: 2 });

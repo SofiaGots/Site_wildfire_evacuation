@@ -3,16 +3,22 @@
 (function () {
   "use strict";
   var G = window.GameCore;
+  var NEEDS_ENGINE = 3;
+  if (!G || G.VERSION !== NEEDS_ENGINE) {
+    // The browser has kept an old copy of one of the two script files.
+    document.getElementById("result").textContent = "The page is using an old copy of its scripts. Reload it with Cmd+Shift+R (Ctrl+F5 on Windows).";
+    return;
+  }
   var HORIZON = 180; // minutes on the time slider
 
   function $(id) { return document.getElementById(id); }
   function fmt(x) { return String(Math.round(x * 10) / 10); }
   function whole(x) { return String(Math.round(x)); }
 
-  var DEFAULTS = { village: null, fire: null, windFrom: 270, windKmh: 15, headKmh: 3, delay: 15, spread: 10, cars: 150, capacity: 800, t: 0 };
+  var DEFAULTS = { village: null, fire: null, windFrom: 270, windKmh: 15, baseKmh: 0.5, delay: 15, spread: 10, cars: 150, capacity: 800, t: 0 };
   var state = JSON.parse(JSON.stringify(DEFAULTS));
   var graph = null, starts = {}, meta = null, map = null, sim = null;
-  var fireMarker = null, carMarker = null, markers = {};
+  var fireMarker = null, markers = {};
   var lastClosedCount = -1, playing = false, lastFrame = 0;
   var EMPTY = { type: "FeatureCollection", features: [] };
 
@@ -20,7 +26,7 @@
   var CONTROLS = [
     { id: "wind-from", key: "windFrom", out: null },
     { id: "wind-speed", key: "windKmh", out: function (v) { return v + " km/h"; } },
-    { id: "fire-speed", key: "headKmh", out: null },
+    { id: "fire-speed", key: "baseKmh", out: null },
     { id: "delay", key: "delay", out: function (v) { return v === 0 ? "at once" : "after " + v + " min"; } },
     { id: "spread", key: "spread", out: function (v) { return v === 0 ? "at once" : v + " min"; } },
     { id: "cars", key: "cars", out: function (v) { return String(v); } },
@@ -41,7 +47,7 @@
   });
 
   // ---------------------------------------------------------------- shareable link
-  var HASH_KEYS = { v: "village", wf: "windFrom", ws: "windKmh", fs: "headKmh", d: "delay", sp: "spread", c: "cars", cap: "capacity" };
+  var HASH_KEYS = { v: "village", wf: "windFrom", ws: "windKmh", fs: "baseKmh", d: "delay", sp: "spread", c: "cars", cap: "capacity" };
   function readHash() {
     var h = location.hash.replace(/^#/, "");
     if (!h) return;
@@ -74,12 +80,17 @@
   function compute() {
     if (!state.fire || !graph) { sim = null; return; }
     var s = starts[state.village];
-    var fire = G.makeFire(graph, { lon: state.fire[0], lat: state.fire[1], windFromDeg: state.windFrom, windKmh: state.windKmh, headKmh: state.headKmh });
+    var fire = G.makeFire(graph, { lon: state.fire[0], lat: state.fire[1], windFromDeg: state.windFrom, windKmh: state.windKmh, baseKmh: state.baseKmh });
     var closing = G.closingTimes(graph, fire);
-    var convoy = G.simulateConvoy(graph, s.node, closing, { startMin: state.delay, cars: state.cars, spreadMin: state.spread, capacityPerHour: state.capacity });
+    var convoy = G.simulateConvoy(graph, s.node, closing, { startMin: state.delay, cars: state.cars, spreadMin: state.spread, capacityPerHour: state.capacity, detail: true });
     var first = G.fastestEscape(graph, s.node, convoy.firstStartMin, closing);
     var last = convoy.lastEscapedStartMin === null ? null : G.fastestEscape(graph, s.node, convoy.lastEscapedStartMin, closing);
     var order = G.closureOrder(graph, closing, HORIZON);
+    var approach = Infinity;
+    if (first.ok) {
+      var ig = graph.proj.fwd(state.fire[0], state.fire[1]);
+      first.path.forEach(function (q) { approach = Math.min(approach, Math.hypot(graph.x[q] - ig.x, graph.y[q] - ig.y)); });
+    }
     var times = order.map(function (e) { return closing.edge[e]; });
     var features = order.map(function (e) {
       var a = graph.eu[e], b = graph.ev[e];
@@ -88,6 +99,10 @@
     sim = {
       fire: fire, closing: closing, convoy: convoy, first: first, last: last, order: order, times: times, features: features,
       latest: G.latestDeparture(graph, s.node, closing, HORIZON),
+      approachM: approach,
+      cars: convoy.list.map(function (c, i) {
+        return { c: c, home: spot(i, s.node, 120), done: c.route ? spot(i, c.route.path[c.route.path.length - 1], 60) : null };
+      }),
       villageFire: fire.arrival(graph.x[s.node], graph.y[s.node]),
       base: s.base
     };
@@ -129,10 +144,13 @@
     if (sim.first.ok) {
       var extra = base && base.ok ? sim.first.minutes - base.minutes : 0;
       var same = base && base.ok && Math.abs(sim.first.lengthM - base.lengthM) < 1;
-      line("First car sets off at minute " + whole(c.firstStartMin) + ": " + fmt(sim.first.lengthM / 1000) + " km, " + whole(sim.first.minutes) + " min" +
+      line("First car sets off at minute " + whole(c.firstStartMin) + ": " + fmt(sim.first.lengthM / 1000) + " km, " + whole(sim.first.minutes) + " min (about " + whole(sim.first.lengthM / 1000 / (sim.first.minutes / 60)) + " km/h on average)" +
         (same ? ", the same route as without the fire." : extra > 0.5 ? ", a detour that costs " + whole(extra) + " extra min." : "."));
     } else if (sim.first.reason === "blocked") {
       line("At minute " + whole(c.firstStartMin) + " every road out is already closed.");
+    }
+    if (sim.first.ok && sim.approachM < 1500) {
+      line("Note: this route passes " + whole(Math.round(sim.approachM / 50) * 50) + " m from where the fire started. The game lets cars drive past if they get through in time; in a real fire many people would not dare.");
     }
     if (c.escaped > 0) {
       line("The last car that gets out sets off " + whole(c.lastQueueMin) + " min after it wanted to (queue at the village exit) and is out at minute " + whole(c.lastOut) + ".");
@@ -167,7 +185,7 @@
     if (!sim) {
       setSource("fire", EMPTY);
       setSource("closed", EMPTY);
-      if (carMarker) carMarker.getElement().style.display = "none";
+      setSource("cars", EMPTY);
       return;
     }
     if (state.t > 0) {
@@ -183,23 +201,38 @@
       lastClosedCount = lo;
       setSource("closed", { type: "FeatureCollection", features: sim.features.slice(0, lo) });
     }
-    moveCar();
+    drawCars();
   }
-  function moveCar() {
-    var node = carMarker.getElement();
-    if (!sim || !sim.first.ok) { node.style.display = "none"; return; }
-    var r = sim.first, t = state.t, i = 0;
-    node.style.display = "block";
-    var a, b, f = 0;
-    if (t <= r.times[0]) { a = b = r.path[0]; }
-    else if (t >= r.times[r.times.length - 1]) { a = b = r.path[r.path.length - 1]; }
-    else {
-      while (r.times[i + 1] < t) i++;
-      a = r.path[i];
-      b = r.path[i + 1];
-      f = (t - r.times[i]) / (r.times[i + 1] - r.times[i]);
-    }
-    carMarker.setLngLat([graph.lon[a] + (graph.lon[b] - graph.lon[a]) * f, graph.lat[a] + (graph.lat[b] - graph.lat[a]) * f]);
+  // Every car is one dot: grey = waiting in the village, blue = driving, green = out, red = cut off.
+  function spot(i, node, maxM) {
+    var ang = i * 2.399963, r = Math.min(maxM, 12 + 7 * Math.sqrt(i));
+    return graph.proj.inv(graph.x[node] + r * Math.cos(ang), graph.y[node] + r * Math.sin(ang));
+  }
+  function drawCars() {
+    if (!sim || !sim.cars) { setSource("cars", EMPTY); return; }
+    var t = state.t, feats = [];
+    sim.cars.forEach(function (car) {
+      var c = car.c, r = c.route, status, pos;
+      if (!r) { status = t >= c.depart ? "stuck" : "wait"; pos = car.home; }
+      else if (t < c.depart) { status = "wait"; pos = car.home; }
+      else {
+        var tt = t + (c.bin - c.depart), times = r.times, last = times.length - 1;
+        if (tt >= times[last]) { status = "out"; pos = car.done; }
+        else {
+          status = "drive";
+          var lo = 0, hi = last;
+          while (hi - lo > 1) {
+            var mid = (lo + hi) >> 1;
+            if (times[mid] <= tt) lo = mid;
+            else hi = mid;
+          }
+          var a = r.path[lo], b = r.path[hi], f = (tt - times[lo]) / (times[hi] - times[lo]);
+          pos = [graph.lon[a] + (graph.lon[b] - graph.lon[a]) * f, graph.lat[a] + (graph.lat[b] - graph.lat[a]) * f];
+        }
+      }
+      feats.push({ type: "Feature", properties: { status: status }, geometry: { type: "Point", coordinates: pos } });
+    });
+    setSource("cars", { type: "FeatureCollection", features: feats });
   }
   function drawFireMarker() {
     if (!map) return;
@@ -220,7 +253,14 @@
     });
   }
 
+  function showFireNote() {
+    if (!graph) return;
+    var f = G.makeFire(graph, { lon: meta.box.west, lat: meta.box.south, windFromDeg: state.windFrom, windKmh: state.windKmh, baseKmh: state.baseKmh });
+    $("fire-speed-note").textContent = "Head of the fire: " + fmt(f.headKmh) + " km/h downwind. Stretched " + fmt(f.lengthToBreadth) + " to 1.";
+  }
+
   function changed() {
+    showFireNote();
     compute();
     renderResult();
     drawFireMarker();
@@ -241,7 +281,7 @@
     if (!playing) return;
     var dt = Math.min(0.1, (now - lastFrame) / 1000);
     lastFrame = now;
-    state.t = Math.min(HORIZON, state.t + dt * 6); // 6 game minutes per second
+    state.t = Math.min(HORIZON, state.t + dt * Number($("play-speed").value));
     $("time").value = String(state.t);
     drawTime();
     if (state.t >= HORIZON) stop();
@@ -272,7 +312,7 @@
     var wind = bearing + 180 + (Math.random() - 0.5) * 90; // wind blows FROM the opposite side
     state.windFrom = Math.round((((wind % 360) + 360) % 360) / 45) * 45 % 360;
     state.windKmh = 10 + 5 * Math.floor(Math.random() * 6);
-    state.headKmh = [3, 3, 6][Math.floor(Math.random() * 3)];
+    state.baseKmh = [0.25, 0.5, 0.5, 0.8][Math.floor(Math.random() * 4)];
     state.delay = [10, 20, 30, 45][Math.floor(Math.random() * 4)];
     showControls();
     changed();
@@ -295,8 +335,9 @@
     var sp = A.speedKmh;
     [
       "Driving speed by road class, in km/h: residential " + sp.residential + ", unclassified " + sp.unclassified + ", tertiary " + sp.tertiary + ", secondary " + sp.secondary + ", primary " + sp.primary + ". Everyone drives at these speeds; smoke and bends do not slow anyone.",
-      "A road counts as closed from " + A.safetyMarginMin + " minutes before the fire front reaches it.",
+      "A road counts as closed from " + A.safetyMarginMin + " minutes before the fire front reaches it, and cars keep at least " + A.safetyBufferM + " m away from the burning area.",
       "The fire starts where you click, at minute 0, and spreads as an ellipse stretched downwind. Wind and fire speed are your choices, not forecasts.",
+      "The head of the fire moves at the vegetation's calm-wind speed (0.25, 0.5 or 0.8 km/h) times (1 + wind speed / " + A.windSpeedScaleKmh + " km/h). This is a rule of thumb, not a measured law.",
       "Cars leave the village one by one through a single road at the capacity above. All of them take the fastest open route.",
       "Everyone starts from the road point nearest the village centre. “Out” means reaching the edge of the map area."
     ].forEach(function (t) { ul.appendChild(el("li", t)); });
@@ -333,10 +374,14 @@
     addLine("route-last", { "line-color": "#bf8700", "line-width": 4, "line-dasharray": [2, 1.5] });
     addLine("route-first", { "line-color": "#0969da", "line-width": 5 });
 
-    var d = document.createElement("div");
-    d.className = "car-marker";
-    d.style.display = "none";
-    carMarker = new maplibregl.Marker({ element: d }).setLngLat([meta.box.west, meta.box.south]).addTo(map);
+    map.addSource("cars", { type: "geojson", data: EMPTY });
+    map.addLayer({
+      id: "cars", type: "circle", source: "cars",
+      paint: {
+        "circle-radius": 4.5, "circle-stroke-width": 1, "circle-stroke-color": "#ffffff",
+        "circle-color": ["match", ["get", "status"], "wait", "#8b949e", "drive", "#0969da", "out", "#2da44e", "stuck", "#d1242f", "#8b949e"]
+      }
+    });
   }
 
   function addVillages(list) {
