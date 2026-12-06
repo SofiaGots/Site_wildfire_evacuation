@@ -1,8 +1,8 @@
 name: Deploy site to GitHub Pages
 
+# Manual only: the site is shared by link and is not published. To publish, enable Pages (Settings > Pages > GitHub Actions)
+# and run this workflow from the Actions tab, or add the push trigger back.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

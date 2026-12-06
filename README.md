@@ -41,10 +41,10 @@ Open it through a server, not as a `file://` page, because the map and scenario 
 
 ## Deploy (optional)
 
-The site works locally without this. Publishing gives it a public web address, so only do it if you want that.
+The site works locally without this. Publishing gives it a public web address, so only do it if you want that. Every page has a `noindex` tag so search engines skip it; remove the tag from the pages (`grep -l robots *.html`) if you publish and want it found. The deploy workflow runs only when started by hand from the Actions tab.
 
-1. Push to `main`.
-2. In the repository, go to Settings, then Pages, and set **Source** to **GitHub Actions** (once).
+1. In the repository, go to Settings, then Pages, and set **Source** to **GitHub Actions** (once).
+2. Open the Actions tab, choose "Deploy site to GitHub Pages" and click **Run workflow**.
 3. The workflow publishes the site; the address is shown in the workflow run.
 
 GitHub Pages on a free account needs a public repository.
