@@ -62,7 +62,8 @@
     h.split("&").forEach(function (kv) {
       var i = kv.indexOf("=");
       if (i < 1) return;
-      var k = kv.slice(0, i), v = decodeURIComponent(kv.slice(i + 1));
+      var k = kv.slice(0, i), v;
+      try { v = decodeURIComponent(kv.slice(i + 1)); } catch (e) { return; }
       if (k === "lat") lat = Number(v);
       else if (k === "lon") lon = Number(v);
       else if (k === "v") { if (starts[v]) state.village = v; }
@@ -509,7 +510,13 @@
       var dot = el("span", undefined, "dot"), label = el("span", name, "label");
       wrap.appendChild(dot);
       wrap.appendChild(label);
+      wrap.setAttribute("role", "button");
+      wrap.setAttribute("tabindex", "0");
+      wrap.setAttribute("aria-label", "Choose village " + name);
       wrap.addEventListener("click", function (ev) { ev.stopPropagation(); selectVillage(name); });
+      wrap.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); selectVillage(name); }
+      });
       markers[name] = new maplibregl.Marker({ element: wrap }).setLngLat([s.lon, s.lat]).addTo(map);
       if (list.length <= 8) {
         var b = el("button", name);
