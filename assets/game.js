@@ -19,7 +19,7 @@
   var state = JSON.parse(JSON.stringify(DEFAULTS));
   var graph = null, starts = {}, meta = null, map = null, sim = null;
   var fireMarker = null, markers = {};
-  var lastClosedCount = -1, playing = false, lastFrame = 0;
+  var playing = false, lastFrame = 0;
   var EMPTY = { type: "FeatureCollection", features: [] };
 
   // ---------------------------------------------------------------- controls
@@ -45,13 +45,22 @@
       schedule();
     });
   });
-  // Sliders can fire many times per frame; recompute once per frame.
-  var pending = false;
+  // A recompute can take a second with many cars, so while a slider is moving only the label follows;
+  // the result is recomputed 0.2 s after the last move (or as soon as the slider is released).
+  var timer = null;
   function schedule() {
-    if (pending) return;
-    pending = true;
-    requestAnimationFrame(function () { pending = false; changed(); });
+    $("result").classList.add("stale");
+    clearTimeout(timer);
+    timer = setTimeout(flush, 200);
   }
+  function flush() {
+    clearTimeout(timer);
+    timer = null;
+    changed();
+  }
+  CONTROLS.forEach(function (c) {
+    $(c.id).addEventListener("change", function () { if (timer !== null) flush(); });
+  });
 
   // ---------------------------------------------------------------- shareable link
   var HASH_KEYS = { v: "village", wf: "windFrom", ws: "windKmh", fs: "baseKmh", d: "delay", sp: "spread", c: "cars", cap: "capacity" };
@@ -99,13 +108,12 @@
       var ig = graph.proj.fwd(state.fire[0], state.fire[1]);
       first.path.forEach(function (q) { approach = Math.min(approach, Math.hypot(graph.x[q] - ig.x, graph.y[q] - ig.y)); });
     }
-    var times = order.map(function (e) { return closing.edge[e]; });
     var features = order.map(function (e) {
       var a = graph.eu[e], b = graph.ev[e];
-      return { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [[graph.lon[a], graph.lat[a]], [graph.lon[b], graph.lat[b]]] } };
+      return { type: "Feature", properties: { t: closing.edge[e] }, geometry: { type: "LineString", coordinates: [[graph.lon[a], graph.lat[a]], [graph.lon[b], graph.lat[b]]] } };
     });
     sim = {
-      fire: fire, closing: closing, convoy: convoy, first: first, order: order, times: times, features: features,
+      fire: fire, closing: closing, convoy: convoy, first: first, order: order, features: features,
       latest: G.latestDeparture(graph, s.node, closing, HORIZON),
       approachM: approach,
       cars: convoy.list.map(function (c, i) {
@@ -201,7 +209,7 @@
     var others = [];
     if (sim) sim.convoy.byExit.forEach(function (x) { if (x.route !== sim.first && x.node !== sim.first.path[sim.first.path.length - 1]) others.push(lineFeature(x.route)); });
     setSource("route-others", { type: "FeatureCollection", features: others });
-    lastClosedCount = -1;
+    setSource("closed", sim ? { type: "FeatureCollection", features: sim.features } : EMPTY);
   }
   function drawTime() {
     $("time-label").textContent = "Minute " + whole(state.t);
@@ -220,16 +228,7 @@
     // The danger zone is where roads are closed: the burning area grown by the keep-away distance and the warning time.
     setSource("danger", { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [sim.fire.outline(state.t + sim.closing.margin, 72, sim.closing.buffer)] } });
     updateHint();
-    var lo = 0, hi = sim.times.length;
-    while (lo < hi) {
-      var mid = (lo + hi) >> 1;
-      if (sim.times[mid] <= state.t) lo = mid + 1;
-      else hi = mid;
-    }
-    if (lo !== lastClosedCount) {
-      lastClosedCount = lo;
-      setSource("closed", { type: "FeatureCollection", features: sim.features.slice(0, lo) });
-    }
+    map.setFilter("closed", ["<=", ["get", "t"], state.t]); // a stretch shows from the minute it closes
     drawCars();
   }
   function updateHint() {
@@ -300,6 +299,7 @@
   }
 
   function changed() {
+    $("result").classList.remove("stale");
     showFireNote();
     compute();
     renderResult();
@@ -357,29 +357,61 @@
     state.windFrom = Math.round((((bearing + 180) % 360) + 360) % 360 / 45) * 45 % 360;
     return true;
   }
-  // `before`: start people this many minutes before the last moment a single car could still make it, so each example is a close call in every village.
+  // `search`: look for the first start time at which fewer than 80 % of the cars get out, so the example is a close call in every village.
   var EXAMPLES = {
     early: { delay: 5, spread: 10, cars: 150, windKmh: 15, baseKmh: 0.5, capacity: 800 },
-    late: { before: 5, spread: 10, cars: 150, windKmh: 20, baseKmh: 0.5, capacity: 800 },
-    crowded: { before: 20, spread: 10, cars: 500, windKmh: 15, baseKmh: 0.5, capacity: 800 }
+    late: { search: true, spread: 10, cars: 150, windKmh: 20, baseKmh: 0.5, capacity: 800 },
+    crowded: { search: true, spread: 10, cars: 500, windKmh: 15, baseKmh: 0.5, capacity: 800 }
   };
+  // Starting later never helps, so a bisection over the start times (5 to 90 min, steps of 5) finds the first one that fails.
+  // The test uses a smaller group with the same cars-per-hour ratio, to stay quick. If the fire never cuts people off, a stronger fire is tried.
+  function searchStart(ex) {
+    var s = starts[state.village], k = Math.max(1, Math.round(ex.cars / 100));
+    var tries = [{ w: ex.windKmh, b: ex.baseKmh }, { w: 40, b: 0.8 }], last = null;
+    for (var t = 0; t < tries.length; t++) {
+      var fire = G.makeFire(graph, { lon: state.fire[0], lat: state.fire[1], windFromDeg: state.windFrom, windKmh: tries[t].w, baseKmh: tries[t].b });
+      var closing = G.closingTimes(graph, fire), comfort = G.closingTimes(graph, fire, undefined, G.ASSUMPTIONS.comfortBufferM);
+      var good = function (d) {
+        var r = G.simulateConvoy(graph, s.node, closing, { startMin: d, cars: Math.round(ex.cars / k), spreadMin: ex.spread, capacityPerHour: ex.capacity / k, comfort: comfort });
+        return r.escaped > 0.8 * r.cars;
+      };
+      last = { w: tries[t].w, b: tries[t].b, delay: 90 };
+      if (good(90)) continue; // the fire does not cut anyone off, even with a late start
+      var lo = 0, hi = 18; // start = 5 x index; index 0 counts as good, 18 (90 min) is known to be bad
+      while (hi - lo > 1) {
+        var mid = (lo + hi) >> 1;
+        if (good(5 * mid)) lo = mid; else hi = mid;
+      }
+      last.delay = 5 * hi;
+      return last;
+    }
+    return last;
+  }
+  var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // On a phone the controls are far below the map: bring the map back into view.
+  function showMap() {
+    if (!window.matchMedia || !window.matchMedia("(max-width: 900px)").matches) return;
+    var top = document.querySelector(".game-map").getBoundingClientRect().top;
+    if (top < 0 || top > window.innerHeight * 0.4) document.querySelector(".game-map").scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+  }
   Array.prototype.forEach.call(document.querySelectorAll("[data-example]"), function (b) {
     b.addEventListener("click", function () {
       if (!graph || !fireOnMainRoad()) return;
       var ex = EXAMPLES[b.getAttribute("data-example")];
-      Object.keys(ex).forEach(function (k) { if (k !== "before") state[k] = ex[k]; });
-      if (ex.before !== undefined) {
-        state.delay = 5;
-        compute();
-        if (sim && sim.latest !== null && isFinite(sim.latest)) state.delay = Math.max(5, Math.min(90, Math.round((sim.latest - ex.before) / 5) * 5));
-        else state.delay = 40;
+      Object.keys(ex).forEach(function (k) { if (k !== "search") state[k] = ex[k]; });
+      if (ex.search) {
+        var found = searchStart(ex);
+        state.windKmh = found.w;
+        state.baseKmh = found.b;
+        state.delay = found.delay;
       }
       stop();
       state.t = 0;
       $("time").value = "0";
       showControls();
       changed();
-      startPlay();
+      showMap();
+      if (!reducedMotion) startPlay(); // with reduced motion the player presses Play
     });
   });
   $("reset").addEventListener("click", function () {
@@ -420,6 +452,7 @@
     state.delay = [10, 20, 30, 45][Math.floor(Math.random() * 4)];
     showControls();
     changed();
+    showMap();
   });
 
   // ---------------------------------------------------------------- start up
@@ -585,6 +618,7 @@
       });
     })
     .catch(function (err) {
-      fail("The game could not start: " + err.message + ". Open the site through a web server and check that the files in data/ exist.");
+      if (/map library/.test(err.message)) fail("The map could not load. It needs a connection to unpkg.com (the map code) and openstreetmap.org (the map pictures). Check your connection or any ad blocker, then reload the page.");
+      else fail("The game could not start: " + err.message + ". Open the site through a web server and check that the files in data/ exist.");
     });
 })();

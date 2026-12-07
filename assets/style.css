@@ -31,11 +31,11 @@ body[data-page="about"] main { max-width: 760px; }
 body[data-page="about"] header, body[data-page="about"] footer { max-width: 760px; }
 
 /* header */
-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-top: .9rem; padding-bottom: .9rem; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding-top: .9rem; padding-bottom: .9rem; }
 .brand { padding: .35rem 0; display: inline-flex; align-items: center; gap: .5rem; font-weight: 800; letter-spacing: .06em; color: var(--text); text-decoration: none; }
 .brand::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--fire); box-shadow: 0 0 0 4px #ffd9c8; }
 .brand small { font-weight: 500; letter-spacing: 0; color: var(--muted); }
-nav { display: flex; gap: .3rem; font-size: .95rem; }
+nav { display: flex; flex-wrap: wrap; gap: .3rem; font-size: .95rem; }
 nav a { color: var(--muted); text-decoration: none; padding: .3rem .8rem; border-radius: 999px; }
 nav a:hover { color: var(--text); background: #e9eef3; }
 nav a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
@@ -189,3 +189,9 @@ table.spec { width: 100%; border-collapse: collapse; margin: .8rem 0; font-size:
 table.spec caption { text-align: left; font-weight: 700; padding-bottom: .3rem; }
 table.spec th, table.spec td { text-align: left; padding: .35rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 table.spec th { font-weight: 600; color: var(--muted); }
+
+/* the result is being recomputed after a slider move */
+#result.stale { opacity: .55; transition: opacity .15s; }
+table.spec { display: block; overflow-x: auto; }
+.tech code { overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }

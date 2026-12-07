@@ -1,6 +1,6 @@
 # data/
 
-Map data read by the site. A file that is missing is simply skipped, and the page says so.
+Map data read by the site. The game needs `roads.geojson`, `villages.geojson` and `meta.json`; if one is missing it does not start and says so. `exits.geojson` is written for analysis and is not used by the site yet.
 
 `roads.geojson`, `exits.geojson`, `villages.geojson` and `meta.json` are written by [`tools/build_data.py`](../tools/build_data.py) from OpenStreetMap. Do not edit them by hand and do not add invented geometry; rerun the script instead. Raw Overpass responses are cached in `data/raw/` (not committed).
 
@@ -10,7 +10,7 @@ All geometry is GeoJSON in WGS84 lon/lat (EPSG:4326).
 
 The analysis measures **road topology only**: no capacity, traffic, fire or population.
 
-- **Study box:** the bounding box of the four villages plus a margin (`--buffer-km`, default 4). "Outside" means beyond this box. Routes are only checked up to the box edge, so a few kilometres from the villages; roads may converge beyond it.
+- **Study box:** the bounding box of all villages found (the four core villages and the nearby ones, see `--more-km`) plus a margin (`--buffer-km`, default 4). "Outside" means beyond this box. Routes are only checked up to the box edge, so a few kilometres from the villages; roads may converge beyond it.
 - **Village:** every road node within `--radius-m` (default 300 m) of the village's OSM point. A village is cut off only if all of them are.
 - **Exit:** a road segment that crosses the box edge.
 - **Exits (per village):** the number of edge-disjoint routes from the village to outside the box (Menger's theorem). 1 means every route shares at least one segment.
@@ -55,28 +55,4 @@ The analysis measures **road topology only**: no capacity, traffic, fire or popu
 
 ## `meta.json`
 
-Generation time, the OSM data timestamp, the study box, road classes and the list of assumptions. The Data page quotes it.
-
-## `scenarios/index.json` (later phase)
-
-Reserved for simulation results. It does not exist yet, and the Scenarios page says so.
-
-```json
-{
-  "scenarios": [
-    {
-      "id": "string",
-      "title": "string",
-      "village": "string",
-      "alert_min": 0,
-      "rset_p50_min": 0,
-      "rset_p90_min": 0,
-      "aset_min": 0,
-      "p_safe": 0.0,
-      "latest_alert_min": 0
-    }
-  ]
-}
-```
-
-Times are in minutes from ignition. The values above are the schema, not data.
+Generation time, the OSM data timestamp, the study box, road classes, the extra villages found and the list of assumptions. The game reads the box from it.
