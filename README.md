@@ -4,6 +4,8 @@ Public website of EGRESS-CY, an open research project on wildfire evacuation of 
 
 This repository holds the site: an interactive map game where you pick a village, place a fire and see whether people can drive out in time (`index.html`), a short About page (`about.html`) and a technical page for people who know graphs (`model.html`). The road data comes from OpenStreetMap (`tools/build_data.py`). The traffic and fire models are deliberately simple; better ones are planned and not built.
 
+**Demo:** see [`happypath.md`](happypath.md) for how to launch the site and the click sequence.
+
 > **Research project, not an official tool.** Nothing here is an evacuation instruction or a live warning. In an emergency call 112 and follow the authorities.
 
 ## Structure
