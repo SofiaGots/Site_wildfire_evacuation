@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>About | EGRESS-CY</title>
+  <meta name="description" content="What the evacuation game is, how it works, what it leaves out and where its data comes from.">
+  <link rel="stylesheet" href="assets/style.css?v=4">
+  <script src="assets/site.js" defer></script>
+</head>
+<body data-page="about">
+<header id="site-header"></header>
+<main>
+  <h1>About</h1>
+
+  <h2>What this is</h2>
+  <p>EGRESS-CY is a small open research project on wildfire evacuation of the mountain villages of Cyprus (Troodos). Many of these villages have one or two roads down the mountain. In a forest fire a road can be blocked, everyone leaves at once and the remaining road jams, and people without a car, the elderly and tourists are the most exposed.</p>
+  <p>The question is simple: people are safe if the time they need to get out is shorter than the time the fire leaves them. The <a href="index.html">game</a> lets you try that on four villages: Malia, Lofou, Kividez and Monagri, in the Limassol district.</p>
+  <div class="box warn">
+    <strong>Not an official tool.</strong> This is a teaching model, not a forecast and not an evacuation plan. In a real fire call <strong>112</strong> and follow the authorities.
+  </div>
+
+  <h2>How the game works</h2>
+  <ul>
+    <li><strong>Roads.</strong> From OpenStreetMap, treated as two-way. A car drives at a speed set by the road class: residential 20 km/h, unclassified 30, tertiary 40, secondary 45, primary 50 (25 for anything else). Smoke and bends do not slow anyone.</li>
+    <li><strong>Fire.</strong> It starts where you click and spreads as an ellipse stretched downwind, using the standard length-to-breadth formula for wind-driven fires (Anderson, 1983). The head of the fire moves at the vegetation's calm-wind speed (0.25, 0.5 or 0.8 km/h) times (1 + wind speed / 4 km/h). That is a rule of thumb chosen so that stronger wind means a faster, bigger fire, not a measured law.</li>
+    <li><strong>Closing roads.</strong> A road counts as closed from 3 minutes before the fire front reaches it, and cars keep at least 400 m from the burning area. A car may use a road only if it gets through before it closes.</li>
+    <li><strong>Traffic.</strong> Every road lets cars in one at a time, at the capacity you set (800 cars an hour by default). Cars set off one after another and each takes the way out that gets it out soonest, given the queues the cars before it made. So when one road fills up, later cars take another road if it is faster for them. Where there is only one road out, a queue is all that can happen.</li>
+    <li><strong>Start and finish.</strong> Cars start at the road point nearest the village centre. "Out" means reaching the edge of the map area, about 4 km beyond the villages.</li>
+  </ul>
+  <p>Every number is an assumption, and the same list is under "Road capacity and assumptions" on the game page. The code is in <code>assets/gamecore.js</code> and has automated tests in <code>tools/test_gamecore.js</code>.</p>
+
+  <h2>What it leaves out</h2>
+  <div class="box warn">
+    <strong>Limits.</strong>
+    <ul>
+      <li>Everyone has a car and acts the same way. People without a car, shelter in place, and people who would not drive toward a fire are not in it. A car may pass close to the fire if it gets through in time.</li>
+      <li>The fire ignores slope, fuel, spotting embers and fire-fighting, and the wind never changes. It has not been compared with a real fire.</li>
+      <li>Queues are only at the start of each road stretch; jams from cars joining from side roads and slower driving in smoke are not modelled.</li>
+      <li>OpenStreetMap is made by volunteers and may miss roads or mark them wrongly. A road that is open in the game may be narrow, steep or closed in reality.</li>
+      <li>"Out" is the edge of the map area. Fire or jams beyond it are not checked.</li>
+      <li>Four villages only. The results say nothing about other villages.</li>
+    </ul>
+  </div>
+
+  <h2>Data</h2>
+  <p>Roads and village points come from <a href="https://www.openstreetmap.org/">OpenStreetMap</a>, downloaded through the Overpass API on 5 December 2026 by <code>tools/build_data.py</code>, which anyone can rerun. Kividez is mapped there as Pano Kivides. The data is under the <a href="https://www.openstreetmap.org/copyright">Open Database Licence</a>; credit &copy; OpenStreetMap contributors.</p>
+  <ul>
+    <li><a href="data/villages.geojson">villages.geojson</a>: the four villages</li>
+    <li><a href="data/roads.geojson">roads.geojson</a>: the roads the game uses (dirt tracks left out)</li>
+    <li><a href="data/exits.geojson">exits.geojson</a>: where roads cross the edge of the map area</li>
+    <li><a href="data/meta.json">meta.json</a>: date, map area and settings</li>
+  </ul>
+  <p>If a road in the area is wrongly mapped, the best fix is to edit OpenStreetMap; the next run of the script will pick it up.</p>
+
+  <h2>Where this is going</h2>
+  <p>The game is the first piece. The plan is to replace its simple rules step by step with checked models: a traffic-flow model for queues, a fire-spread model with terrain and fuel, and many runs with uncertain inputs (wind, how long people take to set off, how many have no car). The fire and evacuation models would be checked against the July 2025 Limassol fire. None of that is built yet, and nothing on this site has been checked against a real evacuation.</p>
+
+  <h2>Source and licences</h2>
+  <p>Code and text are on <a href="https://github.com/SofiaGots/Site_wildfire_evacuation">GitHub</a>. Code: MIT. Text and data: CC BY 4.0 (map data: OpenStreetMap contributors).</p>
+</main>
+<footer id="site-footer"></footer>
+</body>
+</html>

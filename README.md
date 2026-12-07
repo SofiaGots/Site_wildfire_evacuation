@@ -2,7 +2,7 @@
 
 Public website of EGRESS-CY, an open research project on wildfire evacuation of the mountain villages of Cyprus (Troodos). It answers one question: *will people be able to get out in time, and how can we make sure they do?*
 
-This repository holds the site and what is built so far: the road analysis in `tools/build_data.py` (independent routes out of four villages, from OpenStreetMap) and the Fire game (`game.html`), where you place a fire and see whether people can drive out. The traffic, fire-spread and Monte Carlo models described on the Method page are planned and not built; their results will be added as files in `data/` when they exist.
+This repository holds the site: an interactive map game where you pick a village, place a fire and see whether people can drive out in time (`index.html`), and a short About page (`about.html`). The road data comes from OpenStreetMap (`tools/build_data.py`). The traffic, fire-spread and Monte Carlo models mentioned on the About page are planned and not built.
 
 > **Research project, not an official tool.** Nothing here is an evacuation instruction or a live warning. In an emergency call 112 and follow the authorities.
 
@@ -10,11 +10,12 @@ This repository holds the site and what is built so far: the road analysis in `t
 
 | Path | Purpose |
 |---|---|
-| `index.html`, `game.html`, `study-area.html`, `map.html`, `scenarios.html`, `method.html`, `data.html`, `residents.html`, `log.html` | The pages |
-| `assets/` | Shared CSS and JS (`site.js` adds the header and footer, `map.js` the map, `scenarios.js` the scenario table, `gamecore.js` the routing and fire rules of the game, `game.js` the game page) |
-| `data/` | Analysis output read by the site; format in [`data/README.md`](data/README.md) |
-| `tools/` | `build_data.py` (road analysis), `test_build_data.py` and `test_gamecore.js` (tests) |
-| `.github/workflows/pages.yml` | Deploys the site to GitHub Pages on every push to `main` |
+| `index.html` | The game: map, controls and result |
+| `about.html` | What it is, how it works, what it leaves out, data and licences |
+| `assets/` | `gamecore.js` (roads, fire, queues; no page code), `game.js` (the game page), `site.js` (header and footer), `style.css` |
+| `data/` | Road data read by the game; format in [`data/README.md`](data/README.md) |
+| `tools/` | `build_data.py` (downloads and prepares the data), `test_build_data.py` and `test_gamecore.js` (tests) |
+| `.github/workflows/pages.yml` | Optional: deploys the site to GitHub Pages when started by hand |
 
 There is no build step: the site is plain HTML, CSS and JavaScript, plus [MapLibre GL JS](https://maplibre.org/) loaded from a CDN and OpenStreetMap raster tiles.
 
@@ -37,7 +38,7 @@ python3 -m http.server 8000
 # open http://localhost:8000
 ```
 
-Open it through a server, not as a `file://` page, because the map and scenario pages fetch files from `data/`.
+Open it through a server, not as a `file://` page, because the game fetches files from `data/`.
 
 ## Deploy (optional)
 
@@ -51,9 +52,9 @@ GitHub Pages on a free account needs a public repository.
 
 ## Principles
 
-- **No invented data.** Pages show an empty state until a real model export exists.
+- **No invented data.** Roads are real OpenStreetMap data; every other number is a listed assumption.
 - **Uncertainty is shown.** Assumptions are listed next to the numbers, and results are given for more than one reading of the data where the answer depends on it.
-- **Limits are stated** on each page that shows results, and in the Method page.
+- **Limits are stated** on each page that shows results, and on the About page.
 
 ## Licences
 

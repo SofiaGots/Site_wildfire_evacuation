@@ -1,15 +1,8 @@
 // Shared header and footer. All strings here are static, so innerHTML is safe.
 (function () {
   var pages = [
-    ["index.html", "home", "Home"],
-    ["game.html", "game", "Fire game"],
-    ["study-area.html", "study-area", "Study area"],
-    ["map.html", "map", "Map"],
-    ["scenarios.html", "scenarios", "Scenarios"],
-    ["method.html", "method", "Method"],
-    ["data.html", "data", "Data"],
-    ["residents.html", "residents", "Residents"],
-    ["log.html", "log", "Log"]
+    ["index.html", "game", "Game"],
+    ["about.html", "about", "About"]
   ];
   var current = document.body.getAttribute("data-page");
 

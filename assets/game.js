@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   var G = window.GameCore;
-  var NEEDS_ENGINE = 3;
+  var NEEDS_ENGINE = 4;
   if (!G || G.VERSION !== NEEDS_ENGINE) {
     // The browser has kept an old copy of one of the two script files.
     document.getElementById("result").textContent = "The page is using an old copy of its scripts. Reload it with Cmd+Shift+R (Ctrl+F5 on Windows).";
@@ -83,8 +83,7 @@
     var fire = G.makeFire(graph, { lon: state.fire[0], lat: state.fire[1], windFromDeg: state.windFrom, windKmh: state.windKmh, baseKmh: state.baseKmh });
     var closing = G.closingTimes(graph, fire);
     var convoy = G.simulateConvoy(graph, s.node, closing, { startMin: state.delay, cars: state.cars, spreadMin: state.spread, capacityPerHour: state.capacity, detail: true });
-    var first = G.fastestEscape(graph, s.node, convoy.firstStartMin, closing);
-    var last = convoy.lastEscapedStartMin === null ? null : G.fastestEscape(graph, s.node, convoy.lastEscapedStartMin, closing);
+    var first = convoy.firstRoute || G.fastestEscape(graph, s.node, convoy.firstStartMin, closing);
     var order = G.closureOrder(graph, closing, HORIZON);
     var approach = Infinity;
     if (first.ok) {
@@ -97,11 +96,11 @@
       return { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [[graph.lon[a], graph.lat[a]], [graph.lon[b], graph.lat[b]]] } };
     });
     sim = {
-      fire: fire, closing: closing, convoy: convoy, first: first, last: last, order: order, times: times, features: features,
+      fire: fire, closing: closing, convoy: convoy, first: first, order: order, times: times, features: features,
       latest: G.latestDeparture(graph, s.node, closing, HORIZON),
       approachM: approach,
       cars: convoy.list.map(function (c, i) {
-        return { c: c, home: spot(i, s.node, 120), done: c.route ? spot(i, c.route.path[c.route.path.length - 1], 60) : null };
+        return { c: c, home: spot(i, s.node, 120), done: c.route ? spot(i, c.route.path[c.route.path.length - 1], 40) : null };
       }),
       villageFire: fire.arrival(graph.x[s.node], graph.y[s.node]),
       base: s.base
@@ -130,9 +129,9 @@
     if (!sim.first.ok && sim.first.reason === "start-burning") {
       v = "The fire reaches " + state.village + " before anyone sets off."; cls = "bad";
     } else if (c.escaped === c.cars) {
-      v = "All " + c.cars + " cars get out."; cls = "good";
+      v = "In this model, all " + c.cars + " cars get out."; cls = "good";
     } else if (c.escaped > 0) {
-      v = c.escaped + " of " + c.cars + " cars get out. " + (c.cars - c.escaped) + " are cut off."; cls = "mid";
+      v = "In this model, " + c.escaped + " of " + c.cars + " cars get out and " + (c.cars - c.escaped) + " are cut off."; cls = "mid";
     } else {
       v = "No way out: the fire cuts " + state.village + " off before the first car is through."; cls = "bad";
     }
@@ -153,7 +152,12 @@
       line("Note: this route passes " + whole(Math.round(sim.approachM / 50) * 50) + " m from where the fire started. The game lets cars drive past if they get through in time; in a real fire many people would not dare.");
     }
     if (c.escaped > 0) {
-      line("The last car that gets out sets off " + whole(c.lastQueueMin) + " min after it wanted to (queue at the village exit) and is out at minute " + whole(c.lastOut) + ".");
+      if (c.byExit.length > 1) {
+        line("The cars split over " + c.byExit.length + " roads out: " + c.byExit.map(function (x) { return x.cars; }).join(" and ") + " cars. Each road lets " + state.capacity + " cars an hour in.");
+      } else {
+        line("All cars use the same road out, so a queue builds when more than " + state.capacity + " cars an hour want to use it.");
+      }
+      line("The longest wait in a queue is " + whole(c.longestWaitMin) + " min. The last car is out at minute " + whole(c.lastOut) + ".");
     }
     if (sim.latest === null) line("Not even leaving at minute 0 works: the way out is already cut.");
     else if (sim.latest === Infinity) line("Whenever a single car sets off in the first " + HORIZON + " minutes, there is still an open way out.");
@@ -175,8 +179,9 @@
     var s = starts[state.village];
     setSource("route-base", sim ? lineFeature(s.base) : EMPTY);
     setSource("route-first", sim ? lineFeature(sim.first) : EMPTY);
-    var differs = sim && sim.last && sim.first.ok && sim.last.ok && Math.abs(sim.last.lengthM - sim.first.lengthM) > 1;
-    setSource("route-last", differs ? lineFeature(sim.last) : EMPTY);
+    var others = [];
+    if (sim) sim.convoy.byExit.forEach(function (x) { if (x.route !== sim.first && x.node !== sim.first.path[sim.first.path.length - 1]) others.push(lineFeature(x.route)); });
+    setSource("route-others", { type: "FeatureCollection", features: others });
     lastClosedCount = -1;
   }
   function drawTime() {
@@ -216,17 +221,17 @@
       if (!r) { status = t >= c.depart ? "stuck" : "wait"; pos = car.home; }
       else if (t < c.depart) { status = "wait"; pos = car.home; }
       else {
-        var tt = t + (c.bin - c.depart), times = r.times, last = times.length - 1;
-        if (tt >= times[last]) { status = "out"; pos = car.done; }
+        var times = r.times, entries = r.entries, last = times.length - 1;
+        if (t >= times[last]) { status = "out"; pos = car.done; }
         else {
           status = "drive";
-          var lo = 0, hi = last;
-          while (hi - lo > 1) {
-            var mid = (lo + hi) >> 1;
-            if (times[mid] <= tt) lo = mid;
-            else hi = mid;
+          var lo = 0, hi = last - 1; // the stretch whose entry time is the latest one not after t
+          while (hi > lo) {
+            var mid = (lo + hi + 1) >> 1;
+            if (entries[mid] <= t) lo = mid;
+            else hi = mid - 1;
           }
-          var a = r.path[lo], b = r.path[hi], f = (tt - times[lo]) / (times[hi] - times[lo]);
+          var a = r.path[lo], b = r.path[lo + 1], f = Math.max(0, Math.min(1, (t - entries[lo]) / (times[lo + 1] - entries[lo])));
           pos = [graph.lon[a] + (graph.lon[b] - graph.lon[a]) * f, graph.lat[a] + (graph.lat[b] - graph.lat[a]) * f];
         }
       }
@@ -338,7 +343,7 @@
       "A road counts as closed from " + A.safetyMarginMin + " minutes before the fire front reaches it, and cars keep at least " + A.safetyBufferM + " m away from the burning area.",
       "The fire starts where you click, at minute 0, and spreads as an ellipse stretched downwind. Wind and fire speed are your choices, not forecasts.",
       "The head of the fire moves at the vegetation's calm-wind speed (0.25, 0.5 or 0.8 km/h) times (1 + wind speed / " + A.windSpeedScaleKmh + " km/h). This is a rule of thumb, not a measured law.",
-      "Cars leave the village one by one through a single road at the capacity above. All of them take the fastest open route.",
+      "Every road lets cars in one by one at the capacity above, in each direction. Each car takes the way out that gets it out soonest, given the queues of the cars before it, so when one road fills up, later cars use another road.",
       "Everyone starts from the road point nearest the village centre. “Out” means reaching the edge of the map area."
     ].forEach(function (t) { ul.appendChild(el("li", t)); });
   }
@@ -371,7 +376,7 @@
     addLine("roads", { "line-color": "#2da44e", "line-width": ["match", ["get", "highway"], ["primary", "secondary", "tertiary"], 2.5, 1.2], "line-opacity": 0.85 }, roads);
     addLine("closed", { "line-color": "#d1242f", "line-width": 4 });
     addLine("route-base", { "line-color": "#57606a", "line-width": 3, "line-dasharray": [1, 2] });
-    addLine("route-last", { "line-color": "#bf8700", "line-width": 4, "line-dasharray": [2, 1.5] });
+    addLine("route-others", { "line-color": "#bf8700", "line-width": 4, "line-dasharray": [2, 1.5] });
     addLine("route-first", { "line-color": "#0969da", "line-width": 5 });
 
     map.addSource("cars", { type: "geojson", data: EMPTY });

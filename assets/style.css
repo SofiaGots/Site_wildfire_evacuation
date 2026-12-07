@@ -137,3 +137,8 @@ body[data-page="game"] main > p, body[data-page="game"] main > ul, body[data-pag
   th, td { padding: .3rem .45rem; }
   .timebar span { min-width: 0; margin-left: auto; }
 }
+
+/* ---- legend under the map ---- */
+.legend { display: flex; flex-wrap: wrap; gap: .2rem 1rem; font-size: .8rem; margin: 0; }
+.legend .sw { display: inline-block; width: 18px; height: 4px; margin-right: .35rem; vertical-align: middle; }
+.legend .sw.dot { width: 10px; height: 10px; border-radius: 50%; }

@@ -6,7 +6,7 @@
 (function (root) {
   "use strict";
 
-  var VERSION = 3; // bump when the engine's interface changes; game.js checks it
+  var VERSION = 4; // bump when the engine's interface changes; game.js checks it
 
   var ASSUMPTIONS = {
     // Free-flow driving speed in km/h by OpenStreetMap road class. Rough values for narrow mountain roads.
@@ -26,7 +26,7 @@
     // Speed of the head of the fire = base speed of the vegetation x (1 + wind speed / this many km/h).
     // A rule of thumb chosen so that stronger wind means a faster and bigger fire; real fire behaviour also depends on fuel and slope.
     windSpeedScaleKmh: 4,
-    // Cars leaving a village are served one by one at this rate (one narrow road out).
+    // Every road stretch lets cars enter one by one at this rate, in each direction. When a road fills up, later cars take another road if that gets them out sooner.
     defaultCapacityPerHour: 800
   };
 
@@ -231,13 +231,15 @@
   };
   Heap.prototype.size = function () { return this.t.length; };
 
-  // Fastest way out for one car that leaves node `start` at minute t0. `closing` may be null (no fire).
-  // A road stretch can be used only if the car gets through before it closes. Returns
-  // { ok, arrive (minute the car is out), minutes (duration), lengthM, path: [node], times: [minute] }.
-  function fastestEscape(g, start, t0, closing) {
+  // Fastest way out for one car that is at node `start` at minute t0. `closing` may be null (no fire).
+  // A road stretch can be used only if the car gets through before it closes.
+  // `flow` may be null (free roads) or { last: Float64Array, gap } from newFlow(): then every road stretch lets
+  // cars enter one at a time, `gap` minutes apart, and the car may have to wait at a junction for its turn.
+  // Returns { ok, arrive, minutes, lengthM, path: [node], times: [minute at each node], edges: [edge], entries: [minute the car enters each edge] }.
+  function fastestEscape(g, start, t0, closing, flow) {
     var INF = Infinity;
     if (closing && closing.node[start] <= t0) return { ok: false, reason: "start-burning" };
-    var dist = new Float64Array(g.n).fill(INF), prev = new Int32Array(g.n).fill(-1);
+    var dist = new Float64Array(g.n).fill(INF), prev = new Int32Array(g.n).fill(-1), ent = new Float64Array(g.n);
     var heap = new Heap();
     dist[start] = t0;
     heap.push(t0, start);
@@ -245,30 +247,54 @@
       var top = heap.pop(), u = top.v, t = top.t;
       if (t > dist[u]) continue;
       if (g.outside[u]) {
-        var path = [u], times = [t], cur = u, length = 0;
+        var path = [u], times = [t], edges = [], entries = [], cur = u, length = 0;
         while (prev[cur] !== -1) {
           var e = prev[cur], p = g.eu[e] === cur ? g.ev[e] : g.eu[e];
           length += g.elen[e];
+          edges.push(e);
+          entries.push(ent[cur]);
           path.push(p);
           times.push(dist[p]);
           cur = p;
         }
         path.reverse();
         times.reverse();
-        return { ok: true, arrive: t, minutes: t - t0, lengthM: length, path: path, times: times };
+        edges.reverse();
+        entries.reverse();
+        return { ok: true, arrive: t, minutes: t - t0, lengthM: length, path: path, times: times, edges: edges, entries: entries };
       }
       var list = g.adj[u];
       for (var j = 0; j < list.length; j++) {
-        var ed = list[j], v = g.eu[ed] === u ? g.ev[ed] : g.eu[ed];
-        var tt = t + g.elen[ed] / ((g.espeed[ed] * 1000) / 60);
+        var ed = list[j], fwd = g.eu[ed] === u, v = fwd ? g.ev[ed] : g.eu[ed];
+        var enter = t;
+        if (flow) {
+          var free = flow.last[ed * 2 + (fwd ? 0 : 1)] + flow.gap;
+          if (free > enter) enter = free;
+          if (closing && enter >= closing.node[u]) continue; // the car would be waiting where the fire arrives first
+        }
+        var tt = enter + g.elen[ed] / ((g.espeed[ed] * 1000) / 60);
         if (tt >= dist[v]) continue;
-        if (closing && (tt >= closing.node[v] || (t + tt) / 2 >= closing.mid[ed])) continue;
+        if (closing && (tt >= closing.node[v] || (enter + tt) / 2 >= closing.mid[ed])) continue;
         dist[v] = tt;
         prev[v] = ed;
+        ent[v] = enter;
         heap.push(tt, v);
       }
     }
     return { ok: false, reason: "blocked" };
+  }
+
+  // Bookkeeping for road capacity: when did the last car enter each road stretch (per direction)?
+  function newFlow(g, capacityPerHour) {
+    var cap = capacityPerHour || ASSUMPTIONS.defaultCapacityPerHour;
+    return { last: new Float64Array(g.eu.length * 2).fill(-Infinity), gap: 60 / cap };
+  }
+  // A car that took route `r` now occupies the road stretches it used (it entered each at r.entries[i]).
+  function commitRoute(g, flow, r) {
+    for (var i = 0; i < r.edges.length; i++) {
+      var e = r.edges[i], k = e * 2 + (g.eu[e] === r.path[i] ? 0 : 1);
+      if (r.entries[i] > flow.last[k]) flow.last[k] = r.entries[i];
+    }
   }
 
   // Latest whole minute at which a single car can still leave and get out. null: not even at minute 0.
@@ -286,38 +312,41 @@
     return lo;
   }
 
-  // Many cars leave the village one after another through one road out.
-  // o: { startMin, cars, spreadMin (how long people take to set off), capacityPerHour }
+  // Many cars leave the village one after another. Roads have a capacity, so a queue builds where many cars
+  // share a road; each car takes the way out that gets it out soonest given the queues the earlier cars made.
+  // o: { startMin, cars, spreadMin (how long people take to set off), capacityPerHour, detail }
+  // Returns the counts and times, `byExit` (cars per exit point, most used first) and, with `detail`, one record per car.
   function simulateConvoy(g, start, closing, o) {
-    var cap = o.capacityPerHour || ASSUMPTIONS.defaultCapacityPerHour, gap = 60 / cap;
+    var flow = newFlow(g, o.capacityPerHour);
     var list = o.detail ? [] : null;
-    var cache = new Map(), escaped = 0, first = null, lastArrive = null, lastWait = 0, lastBin = null, prevDepart = -Infinity, failedFrom = null;
+    var escaped = 0, firstOut = null, lastOut = null, lastWait = 0, failed = false, firstRoute = null, lastRoute = null;
+    var exits = new Map(), maxDepart = -Infinity;
     for (var i = 0; i < o.cars; i++) {
       var wish = o.startMin + (o.spreadMin * (i + 0.5)) / o.cars;
-      var depart = Math.max(wish, prevDepart + gap);
-      prevDepart = depart;
-      var rec = { wish: wish, depart: depart, bin: null, route: null };
+      var rec = { wish: wish, depart: wish, route: null };
       if (list) list.push(rec);
-      if (failedFrom !== null) continue; // later cars can only do worse
-      var bin = Math.ceil(depart * 2) / 2; // half-minute steps, rounded up (cautious)
-      var r = cache.get(bin);
-      if (!r) {
-        r = fastestEscape(g, start, bin, closing);
-        cache.set(bin, r);
-      }
-      if (r.ok) {
-        escaped++;
-        if (first === null) first = r.arrive;
-        lastArrive = r.arrive;
-        lastWait = depart - wish;
-        lastBin = bin;
-        rec.bin = bin;
-        rec.route = r;
-      } else failedFrom = i;
+      if (failed) continue; // later cars can only do worse
+      var r = fastestEscape(g, start, wish, closing, flow);
+      if (!r.ok) { failed = true; continue; }
+      commitRoute(g, flow, r);
+      escaped++;
+      rec.depart = r.entries[0];
+      rec.route = r;
+      if (firstRoute === null) firstRoute = r;
+      var exit = r.path[r.path.length - 1];
+      var ex = exits.get(exit);
+      if (!ex) { ex = { node: exit, cars: 0, route: r }; exits.set(exit, ex); }
+      ex.cars++;
+      if (firstOut === null || r.arrive < firstOut) firstOut = r.arrive;
+      if (lastOut === null || r.arrive > lastOut) { lastOut = r.arrive; lastRoute = r; }
+      var wait = rec.depart - wish;
+      if (wait > lastWait) lastWait = wait;
     }
+    var byExit = Array.from(exits.values()).sort(function (a, b) { return b.cars - a.cars; });
     return {
-      cars: o.cars, escaped: escaped, firstOut: first, lastOut: lastArrive, lastQueueMin: lastWait,
-      lastDepartMin: prevDepart, list: list, firstStartMin: Math.ceil((o.startMin + (o.spreadMin * 0.5) / o.cars) * 2) / 2, lastEscapedStartMin: lastBin
+      cars: o.cars, escaped: escaped, firstOut: firstOut, lastOut: lastOut, longestWaitMin: lastWait,
+      firstStartMin: o.startMin + (o.spreadMin * 0.5) / o.cars, firstRoute: firstRoute, lastRoute: lastRoute,
+      byExit: byExit, list: list
     };
   }
 
@@ -333,7 +362,7 @@
     VERSION: VERSION, ASSUMPTIONS: ASSUMPTIONS, makeProjection: makeProjection, buildGraph: buildGraph,
     largestComponent: largestComponent, nearestNode: nearestNode, makeFire: makeFire,
     closingTimes: closingTimes, fastestEscape: fastestEscape, latestDeparture: latestDeparture,
-    simulateConvoy: simulateConvoy, closureOrder: closureOrder
+    newFlow: newFlow, commitRoute: commitRoute, simulateConvoy: simulateConvoy, closureOrder: closureOrder
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GameCore = api;

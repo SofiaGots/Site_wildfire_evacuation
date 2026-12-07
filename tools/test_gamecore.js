@@ -124,7 +124,7 @@ test("convoy: one car matches the single-car route; more cars take longer; later
   assert(Math.abs(one.lastOut - single.arrive) < 0.6);
   const many = G.simulateConvoy(g, s.start.node, null, { startMin: 0, cars: 200, spreadMin: 10, capacityPerHour: 800 });
   assert.strictEqual(many.escaped, 200);
-  assert(many.lastOut > one.lastOut + 10); // 200 cars at 800/h need 15 minutes to get through
+  assert(many.lastOut > one.lastOut + 5); // 200 cars take longer than one car
   const base = single, mid = base.path[Math.floor(base.path.length / 2)];
   const f = G.makeFire(g, { lon: g.lon[mid], lat: g.lat[mid], windFromDeg: 270, windKmh: 20, headKmh: 4 });
   const cl = G.closingTimes(g, f);
@@ -183,7 +183,72 @@ test("convoy detail lists every car, with a route exactly for those that get out
   const r = G.simulateConvoy(g, s.start.node, null, { startMin: 0, cars: 50, spreadMin: 10, capacityPerHour: 800, detail: true });
   assert.strictEqual(r.list.length, 50);
   assert.strictEqual(r.list.filter((c) => c.route && c.route.ok).length, r.escaped);
-  r.list.forEach((c) => { assert(c.depart >= c.wish - 1e-9); assert(c.bin >= c.depart - 1e-9); });
+  r.list.forEach((c) => {
+    assert(c.depart >= c.wish - 1e-9);
+    if (!c.route) return;
+    const t = c.route.times, e = c.route.entries;
+    assert.strictEqual(e.length, t.length - 1);
+    for (let i = 0; i < e.length; i++) assert(e[i] >= t[i] - 1e-9 && e[i] <= t[i + 1] + 1e-9, "enter an edge between arriving and leaving it");
+  });
+});
+
+test("road capacity: no road stretch lets cars in faster than its capacity", () => {
+  [["Kividez", 300], ["Lofou", 300], ["Malia", 600]].forEach(([name, n]) => {
+    const cap = 800, gap = 60 / cap;
+    const r = G.simulateConvoy(g, starts[name].start.node, null, { startMin: 0, cars: n, spreadMin: 10, capacityPerHour: cap, detail: true });
+    const byEdge = new Map();
+    r.list.forEach((c) => {
+      if (!c.route) return;
+      c.route.edges.forEach((e, i) => {
+        const key = e * 2 + (g.eu[e] === c.route.path[i] ? 0 : 1);
+        if (!byEdge.has(key)) byEdge.set(key, []);
+        byEdge.get(key).push(c.route.entries[i]);
+      });
+    });
+    byEdge.forEach((v) => {
+      v.sort((a, b) => a - b);
+      for (let i = 1; i < v.length; i++) assert(v[i] - v[i - 1] >= gap - 1e-9, name + ": two cars entered one road stretch too close together");
+    });
+  });
+});
+
+test("a lower capacity never lets the last car out sooner", () => {
+  Object.keys(starts).forEach((name) => {
+    let prev = -Infinity;
+    [1500, 800, 400, 200].forEach((cap) => {
+      const r = G.simulateConvoy(g, starts[name].start.node, null, { startMin: 0, cars: 300, spreadMin: 10, capacityPerHour: cap });
+      assert(r.lastOut >= prev - 1e-9, name + ": capacity " + cap);
+      prev = r.lastOut;
+    });
+  });
+});
+
+test("cars spread over several roads out where there is more than one, and that helps", () => {
+  const s = starts.Kividez, n = 300, cap = 800;
+  const r = G.simulateConvoy(g, s.start.node, null, { startMin: 0, cars: n, spreadMin: 10, capacityPerHour: cap });
+  assert(r.byExit.length >= 2, "Kividez should use two exits when 300 cars leave");
+  assert.strictEqual(r.byExit.reduce((a, e) => a + e.cars, 0), r.escaped);
+  const single = G.fastestEscape(g, s.start.node, 0, null);
+  // everyone on one road would need (n - 1) / capacity minutes of queue before the last car is even on the road
+  assert(r.lastOut < ((n - 1) * 60) / cap + single.minutes - 3, "spreading should beat a single queue");
+});
+
+test("with a fire, every car in the convoy waits and drives only where the road is still open", () => {
+  const s = starts.Monagri, base = G.fastestEscape(g, s.start.node, 0, null);
+  const p = base.path[Math.floor(base.path.length * 0.5)];
+  const f = G.makeFire(g, { lon: g.lon[p], lat: g.lat[p], windFromDeg: 90, windKmh: 20, headKmh: 3 });
+  const cl = G.closingTimes(g, f);
+  const r = G.simulateConvoy(g, s.start.node, cl, { startMin: 10, cars: 200, spreadMin: 10, capacityPerHour: 800, detail: true });
+  assert(r.escaped > 0);
+  r.list.forEach((c) => {
+    if (!c.route) return;
+    const { path, times, entries, edges } = c.route;
+    for (let i = 0; i < edges.length; i++) {
+      assert(entries[i] < cl.node[path[i]] + 1e-9, "waiting at a node that has closed");
+      assert(times[i + 1] < cl.node[path[i + 1]] + 1e-9, "arriving at a closed node");
+      assert((entries[i] + times[i + 1]) / 2 < cl.mid[edges[i]] + 1e-9, "driving a closed stretch");
+    }
+  });
 });
 
 test("closure order is sorted and covers only edges that close in time", () => {

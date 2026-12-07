@@ -4,54 +4,109 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <title>EGRESS-CY: wildfire evacuation of Troodos villages</title>
-  <meta name="description" content="Open research on whether people can get out of Cyprus mountain villages in time during a wildfire, and how to make sure they can.">
-  <link rel="stylesheet" href="assets/style.css">
+  <title>Can they get out in time? | EGRESS-CY</title>
+  <meta name="description" content="Place a fire on the map, pick a Troodos village and see whether people can drive out in time.">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="assets/style.css?v=4">
   <script src="assets/site.js" defer></script>
-  <script src="assets/findings.js" defer></script>
 </head>
-<body data-page="home">
+<body data-page="game">
 <header id="site-header"></header>
 <main>
-  <h1>Will people get out in time?</h1>
-  <p class="lede">EGRESS-CY is an open research project on wildfire evacuation of the mountain villages of Cyprus (Troodos). It aims to estimate how long an evacuation takes, how long the roads stay usable, and how early the alert has to be for the first to beat the second.</p>
-  <p><a href="game.html"><strong>&gt; Try the fire game</strong></a>: pick a village, drop a fire on the map and see whether people can drive out in time.</p>
+  <h1>Can they get out in time?</h1>
+  <p class="lede">Pick a village, click the map to start a fire, and see whether the cars get out before the roads close. A simple model, not a forecast: <a href="about.html">how it works and what it leaves out</a>.</p>
 
-  <h2>The problem</h2>
-  <p>Many Troodos villages have one or two roads down the mountain. In a forest fire:</p>
-  <ul>
-    <li>fire or smoke can block one of the roads;</li>
-    <li>everyone decides to leave at the same time, so the remaining road jams;</li>
-    <li>people without a car, the elderly and tourists are the most exposed.</li>
-  </ul>
+  <div class="game">
+    <div class="game-map">
+      <div id="map" role="application" aria-label="Map: click to place the fire"></div>
+      <div class="timebar">
+        <button id="play" type="button" disabled>Play</button>
+        <input id="time" type="range" min="0" max="180" step="1" value="0" aria-label="Minutes after the fire starts" disabled>
+        <select id="play-speed" aria-label="Playback speed">
+          <option value="1">1 min per second</option>
+          <option value="2" selected>2 min per second</option>
+          <option value="6">6 min per second</option>
+        </select>
+        <span id="time-label" class="muted">Minute 0</span>
+      </div>
+      <p class="legend muted">
+        <span><i class="sw" style="background:#ff5a1f"></i>fire</span>
+        <span><i class="sw" style="background:#d1242f"></i>closed road</span>
+        <span><i class="sw" style="background:#0969da"></i>first car's route</span>
+        <span><i class="sw" style="background:#bf8700"></i>other roads cars use</span>
+        <span><i class="sw dot" style="background:#8b949e"></i>waiting</span>
+        <span><i class="sw dot" style="background:#0969da"></i>driving</span>
+        <span><i class="sw dot" style="background:#2da44e"></i>out</span>
+        <span><i class="sw dot" style="background:#d1242f"></i>cut off</span>
+      </p>
+    </div>
 
-  <h2>The question</h2>
-  <p>People are safe if the time they need to get out (<strong>RSET</strong>) is shorter than the time the fire leaves them (<strong>ASET</strong>):</p>
-  <pre><code>RSET &lt; ASET
-latest safe alert time = ASET - RSET   (with a safety margin)</code></pre>
-  <p>The plan is to estimate both sides with open data, traffic-flow and fire-spread models, and Monte Carlo runs that keep the uncertainty visible. Only the road analysis and a simplified fire game exist so far; see <a href="method.html">Method</a>.</p>
+    <aside class="panel">
+      <h2>Result</h2>
+      <div id="result" class="box" aria-live="polite">Loading the road network...</div>
 
-  <h2>What we know so far</h2>
-  <p id="findings-summary" class="box">Loading the road analysis...</p>
-  <p>This is a first, simple measurement of the road network around four villages, before any fire or traffic model. <a href="study-area.html">See the numbers for each village and what they leave out</a>.</p>
+      <h2>1. Village</h2>
+      <div id="village-buttons" class="buttons"></div>
 
-  <h2>On this site</h2>
-  <table>
-    <tr><th>Page</th><th>What it shows</th><th>Status</th></tr>
-    <tr><td><a href="game.html">Fire game</a></td><td>Place a fire, pick a village, see the fastest way out, the time it takes and who gets cut off</td><td><span class="status done">first version</span></td></tr>
-    <tr><td><a href="study-area.html">Study area</a></td><td>The four villages and how many independent roads lead out of each</td><td><span class="status done">first version</span></td></tr>
-    <tr><td><a href="map.html">Map</a></td><td>Road network, exits and villages from OpenStreetMap</td><td><span class="status done">first version</span></td></tr>
-    <tr><td><a href="scenarios.html">Scenarios</a></td><td>Fire arrival, road closures, queues, RSET vs ASET, latest alert time</td><td><span class="status planned">planned</span></td></tr>
-    <tr><td><a href="method.html">Method</a></td><td>How the road analysis is done, the plan for the models, and what they leave out</td><td><span class="status done">draft</span></td></tr>
-    <tr><td><a href="data.html">Data</a></td><td>Sources used and planned, assumptions, downloads; validation is planned</td><td><span class="status done">first version</span></td></tr>
-    <tr><td><a href="residents.html">Residents</a></td><td>Village pages for the people who live there</td><td><span class="status planned">planned</span></td></tr>
-    <tr><td><a href="log.html">Log</a></td><td>Progress notes</td><td><span class="status done">live</span></td></tr>
-  </table>
+      <h2>2. Fire</h2>
+      <p class="muted">Click the map to place the fire. Click again to move it.</p>
+      <p><button id="random-fire" type="button" disabled>Random fire on the way out</button></p>
+      <label for="wind-from">Wind blows from
+        <select id="wind-from">
+          <option value="0">north</option>
+          <option value="45">north-east</option>
+          <option value="90">east</option>
+          <option value="135">south-east</option>
+          <option value="180">south</option>
+          <option value="225">south-west</option>
+          <option value="270">west</option>
+          <option value="315">north-west</option>
+        </select>
+      </label>
+      <label for="wind-speed">Wind speed <output id="wind-speed-out"></output>
+        <input id="wind-speed" type="range" min="0" max="60" step="5">
+      </label>
+      <label for="fire-speed">Vegetation
+        <select id="fire-speed">
+          <option value="0.25">damp, slow burning</option>
+          <option value="0.5">dry</option>
+          <option value="0.8">very dry, fast burning</option>
+        </select>
+      </label>
+      <p class="muted" id="fire-speed-note"></p>
 
-  <div class="box warn">
-    <strong>Status.</strong> The project is at an early stage. Only the road analysis and a simplified game are published so far. The full fire and traffic models, scenarios, population and the survey are not, and the scenario page stays empty until they are. The game uses deliberately simple fire and traffic rules. Nothing here is an official evacuation plan.
+      <h2>3. People</h2>
+      <label for="delay">Start leaving <output id="delay-out"></output>
+        <input id="delay" type="range" min="0" max="90" step="5">
+      </label>
+      <label for="spread">Everyone sets off within <output id="spread-out"></output>
+        <input id="spread" type="range" min="0" max="30" step="5">
+      </label>
+      <label for="cars">Cars leaving <output id="cars-out"></output>
+        <input id="cars" type="range" min="10" max="600" step="10">
+      </label>
+      <details>
+        <summary>Road capacity and assumptions</summary>
+        <label for="capacity">Cars one road lets in <output id="capacity-out"></output>
+          <input id="capacity" type="range" min="200" max="1500" step="100">
+        </label>
+        <ul id="game-assumptions" class="muted"></ul>
+      </details>
+      <details>
+        <summary>Things to try</summary>
+        <ul class="muted">
+          <li>Put the fire on the main road out and see where the cars are sent instead.</li>
+          <li>Keep the fire and change the wind direction: the same spot can be harmless or deadly.</li>
+          <li>Move "start leaving" to find the last minute when everyone still gets out.</li>
+          <li>Raise the number of cars and watch a queue build, and the cars spread over more roads.</li>
+        </ul>
+      </details>
+    </aside>
   </div>
 </main>
 <footer id="site-footer"></footer>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="assets/gamecore.js?v=4"></script>
+<script src="assets/game.js?v=4"></script>
 </body>
 </html>
