@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>The model, for graph people | EGRESS-CY</title>
+  <meta name="description" content="How the game turns a road map into a graph, closes edges with a fire, and counts how many cars get out in time.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css?v=12">
+  <script src="assets/site.js" defer></script>
+</head>
+<body data-page="model">
+<header id="site-header"></header>
+<main class="tech">
+  <h1>The model, for people who know graphs</h1>
+  <p class="lede">The game answers one question: <b>how many of <i>n</i> cars can reach the edge of the map before the roads they use are closed by the fire?</b> This page says exactly how. Everything here is in <code>assets/gamecore.js</code> (about 380 lines, no page code), and every number is an assumption you can change.</p>
+
+  <div class="box warn"><strong>Teaching model, not a forecast.</strong> It has not been compared with a real evacuation. Section 8 lists what it ignores.</div>
+
+  <h2>1. The idea in one paragraph</h2>
+  <p>Treat the road network as an undirected graph. The fire gives every point on the map a <b>closing time</b> (the minute it becomes unusable). A car is a path that must <b>enter each edge before it closes</b>. Cars leave one after another and each road passes only so many per hour, so cars can queue and can switch to another road. We route the cars one at a time with a time-dependent shortest-path search and count how many reach the sink (any node beyond the map edge) before their path closes.</p>
+
+  <figure class="fig scroll">
+    <svg viewBox="0 0 760 120" role="img" aria-labelledby="p1t p1d">
+      <title id="p1t">Pipeline of the model</title>
+      <desc id="p1d">Six steps in a row: OpenStreetMap ways, graph, fire arrival field, closing times, sequential routing of cars, counts.</desc>
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--muted)"/></marker></defs>
+      <g font-size="12" fill="var(--text)" text-anchor="middle">
+        <g stroke="var(--line)" fill="var(--card)">
+          <rect x="4" y="30" width="106" height="60" rx="8"/><rect x="132" y="30" width="106" height="60" rx="8"/><rect x="260" y="30" width="106" height="60" rx="8"/>
+          <rect x="388" y="30" width="106" height="60" rx="8"/><rect x="516" y="30" width="116" height="60" rx="8"/><rect x="654" y="30" width="102" height="60" rx="8"/>
+        </g>
+        <g stroke="none">
+          <text x="57" y="55" font-weight="700">OSM ways</text><text x="57" y="72" fill="var(--muted)">build_data.py</text>
+          <text x="185" y="55" font-weight="700">Graph G</text><text x="185" y="72" fill="var(--muted)">nodes, edges</text>
+          <text x="313" y="55" font-weight="700">Fire field</text><text x="313" y="72" fill="var(--muted)">arrival T(p)</text>
+          <text x="441" y="55" font-weight="700">Closing c(e)</text><text x="441" y="72" fill="var(--muted)">T minus margin</text>
+          <text x="574" y="55" font-weight="700">Route cars</text><text x="574" y="72" fill="var(--muted)">Dijkstra + queues</text>
+          <text x="705" y="55" font-weight="700">Counts</text><text x="705" y="72" fill="var(--muted)">out, wait, risky</text>
+        </g>
+        <g stroke="var(--muted)" stroke-width="1.5" marker-end="url(#ar)">
+          <line x1="110" y1="60" x2="130" y2="60"/><line x1="238" y1="60" x2="258" y2="60"/><line x1="366" y1="60" x2="386" y2="60"/>
+          <line x1="494" y1="60" x2="514" y2="60"/><line x1="632" y1="60" x2="652" y2="60"/>
+        </g>
+        <text x="185" y="20" fill="var(--muted)" font-size="11">(once per page load)</text>
+        <text x="500" y="20" fill="var(--muted)" font-size="11">(again on every slider move; a few milliseconds)</text>
+      </g>
+    </svg>
+    <figcaption>The graph is built once in the browser. Everything to its right is recomputed when you move a slider.</figcaption>
+  </figure>
+
+  <h2>2. The graph</h2>
+  <p><b>Source.</b> <code>tools/build_data.py</code> downloads every drivable OpenStreetMap way in a study box (motorway down to residential and unclassified; dirt tracks are left out) and writes <code>data/roads.geojson</code>. The browser reads it and builds <i>G = (V, E)</i> in <code>buildGraph</code>:</p>
+  <ul>
+    <li><b>Nodes</b> are distinct coordinates. Two ways that share a coordinate share a node, which is how OSM encodes a junction. Every vertex of a way's polyline is a node, so most nodes are curve points, not junctions.</li>
+    <li><b>Edges</b> are the pieces between consecutive vertices. Each carries a length <i>L</i> (metres, on a local flat projection about the box centre) and a free-flow speed <i>v</i> from its road class: residential 20, unclassified 30, tertiary 40, secondary 45, primary 50, trunk 60, motorway 80 km/h (links a little lower). Travel time is <i>L / v</i>.</li>
+    <li><b>Undirected.</b> One-way tags are ignored (a stated optimism). Capacity is kept per direction.</li>
+    <li><b>Sink.</b> Any node outside the study box. Reaching one means "out". This makes it a multi-sink problem; the answer depends on how big the box is.</li>
+    <li><b>Source.</b> One node per village: the road node nearest to the village's OSM point, taken from the largest connected component so a stray fragment cannot be chosen. All cars of a village start there.</li>
+  </ul>
+
+  <table class="spec">
+    <caption>The graph as it is now (the game's own data, 26 villages)</caption>
+    <tbody>
+      <tr><th>OSM ways</th><td>3,007</td><th>nodes |V|</th><td>34,936</td></tr>
+      <tr><th>edges |E|</th><td>35,484</td><th>sink nodes (outside the box)</th><td>153</td></tr>
+      <tr><th>degree 2 (curve points)</th><td>31,412</td><th>degree 1 (dead ends)</th><td>1,255</td></tr>
+      <tr><th>degree 3</th><td>2,187</td><th>degree 4</th><td>82</td></tr>
+    </tbody>
+  </table>
+  <p class="muted small">So the graph is sparse (average degree about 2.03) and has only about 3,500 real junctions and dead ends. I did not contract the degree-2 nodes: it would shrink the graph tenfold, but the fire closes a long edge by where it is geometrically, so keeping the short segments makes that simple. The search is fast enough anyway.</p>
+
+  <h2>3. The fire turns the map into a time field</h2>
+  <p>The fire is the standard wind-driven ellipse (Anderson 1983) with the ignition point at the back focus. With wind speed <i>W</i> in km/h:</p>
+<pre class="math">U      = 0.4 · W · 0.621371                       (wind near the flames, mph)
+L/B    = 0.936·e^(0.2566 U) + 0.461·e^(−0.1548 U) − 0.397   (clipped to 1 … 8)
+ε      = √(1 − 1/(L/B)²)                           (eccentricity)
+R      = base · (1 + W/4)   km/h at the head        (rule of thumb; base is the calm-wind speed)
+
+T(p)   = d · (1 − ε cos θ) / ( R · (1 − ε) )       d = distance from ignition,
+                                                    θ = angle from the downwind direction</pre>
+  <p><i>T(p)</i> is the minute the fire front reaches point <i>p</i>. It equals <i>d / R</i> straight downwind and is largest upwind. To keep cars away from the flames, distances are shrunk by a buffer <i>b</i> = 400 m (<i>T</i> = 0 if <i>d ≤ b</i>). A road must be left a margin <i>m</i> = 3 minutes before that:</p>
+<pre class="math">c(v)  = T_b(v) − m                      closing time of node v
+c(e)  = min( c(u), c(v), c(midpoint of e) )  for edge e = {u, v}</pre>
+  <p>The midpoint term matters for long edges: both ends can be safe while the middle is not. The figure shows <i>c(e)</i> on the real graph for one fire; the colours are isochrones of the closing time.</p>
+
+  <figure class="fig">
+    <img src="assets/fig-graph.svg" width="1000" height="880" alt="Road graph around Malia. Roads near the fire, north-east of the village, are coloured red to yellow by the minute they close; roads far away are grey. One blue road leads south-west to the edge of the map, where cars leave.">
+    <figcaption><b>The graph, drawn.</b> Real data, real engine: Malia, a fire 3 km up its main road with a north-east wind, 150 cars leaving from minute 5. Roads are coloured by <i>c(e)</i>. The blue path is every edge the cars used. Note it does not go toward the fire: the cars take the road to the south-west instead. Made by <code>tools/make_figures.js</code>.</figcaption>
+  </figure>
+
+  <h2>4. One car: time-dependent Dijkstra</h2>
+  <p>Given the start node <i>s</i>, a start minute <i>t₀</i> and the closing times, <code>fastestEscape</code> finds the earliest arrival at any sink. It is label-setting Dijkstra with a binary heap, where the label of a node is the minute the car is there. Relaxing edge <i>e = (u → v)</i> for a car at <i>u</i> at minute <i>t</i>:</p>
+<pre class="math">enter   = max( t , last[e, dir] + gap )      wait for the gate of this edge (section 5)
+arrive  = enter + L / v                      free-flow driving
+allowed = arrive &lt; c(v)   and   (enter + arrive)/2 &lt; c(mid of e)   and   enter &lt; c(u)
+if allowed and arrive &lt; label[v]:  label[v] = arrive; push v</pre>
+  <p>In words: the car may use an edge only if it gets through before the edge closes, judged at the far end and at the midpoint. The search stops when it pops a sink node.</p>
+
+  <figure class="fig scroll">
+    <svg viewBox="0 0 760 190" role="img" aria-labelledby="e1t e1d">
+      <title id="e1t">Timing of one edge</title>
+      <desc id="e1d">A time axis. The car reaches node u, waits for the edge's gate, drives along the edge, and must reach the midpoint and node v before their closing times.</desc>
+      <g font-size="13" fill="var(--text)">
+        <line x1="30" y1="150" x2="730" y2="150" stroke="var(--muted)" stroke-width="1.5"/><path d="M730 145l8 5-8 5z" fill="var(--muted)"/>
+        <text x="738" y="170" text-anchor="end" fill="var(--muted)" font-size="12">time (minutes)</text>
+        <rect x="120" y="70" width="170" height="30" rx="4" fill="#e3e8ee"/><text x="205" y="90" text-anchor="middle" font-size="12">wait for the gate</text>
+        <rect x="290" y="70" width="230" height="30" rx="4" fill="var(--blue)"/><text x="405" y="90" text-anchor="middle" font-size="12" fill="#fff">drive L / v</text>
+        <line x1="120" y1="50" x2="120" y2="150" stroke="var(--text)" stroke-dasharray="3 3"/><text x="120" y="42" text-anchor="middle">t at u</text>
+        <line x1="290" y1="50" x2="290" y2="150" stroke="var(--text)" stroke-dasharray="3 3"/><text x="290" y="42" text-anchor="middle">enter</text>
+        <line x1="520" y1="50" x2="520" y2="150" stroke="var(--text)" stroke-dasharray="3 3"/><text x="520" y="42" text-anchor="middle">arrive at v</text>
+        <line x1="205" y1="104" x2="205" y2="150" stroke="var(--muted)" stroke-dasharray="2 3"/>
+        <text x="200" y="176" text-anchor="end" font-size="11" fill="var(--muted)">gate opens: last car in + 60/capacity</text>
+        <line x1="600" y1="30" x2="600" y2="150" stroke="var(--danger)" stroke-width="2"/><text x="606" y="30" fill="var(--danger)" font-size="12" font-weight="700">c(v): closes</text>
+        <line x1="440" y1="104" x2="440" y2="150" stroke="var(--danger)" stroke-width="2" stroke-dasharray="5 3"/>
+        <text x="446" y="124" fill="var(--danger)" font-size="12" font-weight="700">c(mid)</text>
+        <text x="446" y="140" fill="var(--danger)" font-size="11">(the car must be past the middle by then)</text>
+      </g>
+    </svg>
+    <figcaption>The edge is accepted only if both red lines are still ahead of the car.</figcaption>
+  </figure>
+
+  <p><b>Why plain Dijkstra is correct here.</b> The arrival time is a non-decreasing function of the departure time (the gate rule and the constant travel time both preserve order), so the network has the FIFO property. For FIFO networks, label-setting earliest-arrival search is exact. Waiting at a node never helps because closing times do not move later. Cost: <i>O(|E| log |V|)</i> per car; in the tests 30 routes on this graph take about 17 ms.</p>
+
+  <h2>5. Roads have capacity: queues as gates</h2>
+  <p>Each directed edge has a gate that lets one car in every <i>gap = 60 / capacity</i> minutes (default 800 cars an hour, so 4.5 s). <code>newFlow</code> stores, per edge and direction, the entry minute of the last car. When a car is routed, <code>commitRoute</code> updates those entries along its path. Later cars then see a later gate on busy edges and, if another road gets them out sooner, take that one. This is how cars spread over several roads without any rule saying so.</p>
+  <p>It is a deliberately simple queue: a gate has no length, so a queue never blocks the road behind it (no spillback), and merging at junctions costs nothing extra.</p>
+
+  <h2>6. Many cars: sequential routing, then counting</h2>
+<pre class="math">for i = 0 … n−1:
+    wish_i = t₀ + spread · (i + ½) / n              people set off evenly over the spread
+    r = fastestEscape(s, wish_i, comfort closing, flow)   comfort: a 1500 m buffer
+    if r fails: r = fastestEscape(s, wish_i, closing, flow)   no choice: pass closer to the fire
+    if r fails: stop                                     later cars can only do worse
+    commitRoute(r); escaped += 1
+    if r enters the comfort zone: risky += 1</pre>
+  <p>So each car is a selfish shortest-path choice made in order, given the queues the earlier cars made. That is a one-pass dynamic traffic assignment, not an optimum and not an equilibrium. The numbers the game shows come straight from this loop:</p>
+  <ul>
+    <li><b>Cars out</b>: <i>escaped</i> (everyone after the first failure counts as cut off).</li>
+    <li><b>Longest wait</b>: the largest gap between when a person wanted to leave and when their car actually entered its first edge.</li>
+    <li><b>Latest start that works</b>: <code>latestDeparture</code> binary-searches the latest minute at which <i>one</i> car can still get out. It is a binary search because leaving earlier never hurts (FIFO again).</li>
+    <li><b>Fire reaches the village</b>: <i>T(s)</i>.</li>
+  </ul>
+
+  <figure class="fig">
+    <img src="assets/fig-sweep.svg" width="760" height="380" alt="Line chart. Horizontal axis: the minute people start leaving, 0 to 90. Vertical axis: cars out of 300. Three lines for road capacities 400, 800 and 1500 cars per hour. Each stays at 300 until some minute, then falls to zero at about minute 65.">
+    <figcaption><b>A cliff, not a slope.</b> Same village and fire as above, 300 cars spread over 10 minutes. Everyone gets out if they start early enough; the last start for a single car is minute 64. Queueing costs time: with 400 cars an hour people must start about 25 minutes earlier (minute 39) to all get out, with 800 about 14 minutes earlier (50), with 1500 about 9 minutes earlier (55). Made by <code>tools/make_figures.js</code>.</figcaption>
+  </figure>
+  <p>Rough rule behind the cliff: a road that passes <i>c</i> cars an hour needs <i>60 n / c</i> minutes to pass <i>n</i> cars, and it has to do so before it closes. For 300 cars that is 45, 22 and 12 minutes at 400, 800 and 1500 cars an hour.</p>
+
+  <h2>7. How the graph is drawn in the browser</h2>
+  <ul>
+    <li><b>Roads</b>: <code>roads.geojson</code> as one MapLibre line layer (3,007 features), the whole graph, grey.</li>
+    <li><b>Fire</b>: <code>fire.outline(t)</code> samples the ellipse at 72 angles and returns a polygon in lon/lat.</li>
+    <li><b>Danger zone</b>: the same polygon for time <i>t + m</i>, pushed outward by <i>b</i> metres. Roads inside it are exactly the roads with <i>c(e) ≤ t</i>.</li>
+    <li><b>Closed roads</b>: every edge is sorted once by <i>c(e)</i> (<code>closureOrder</code>). At time <i>t</i> the layer shows a prefix of that list, found by binary search, so the time slider is cheap.</li>
+    <li><b>Cars</b>: for each car the path <code>r.path</code> with entry minutes <code>r.entries</code>; at time <i>t</i> a binary search finds the edge it is on and the dot is placed by linear interpolation. Grey waits, blue drives, orange drives within 1.5 km of the fire, green is out, red is cut off.</li>
+  </ul>
+
+  <h2>8. What this model ignores, and why it matters</h2>
+  <div class="box warn">
+    <ul>
+      <li><b>Capacity is a single number</b> for every road. Real narrow mountain roads differ, and a junction costs more than a straight stretch.</li>
+      <li><b>No spillback, no conflicts</b> at junctions, no slow driving in smoke, no blocked road from a crash.</li>
+      <li><b>Undirected roads</b>; one-way tags ignored. Missing OSM roads are missing here.</li>
+      <li><b>One start node per village</b>, one car per person, everyone leaves at the same kind of pace.</li>
+      <li><b>The fire is a toy</b>: one ellipse, constant wind, no terrain, no spotting, no fire-fighting, not calibrated. Closing is deterministic.</li>
+      <li><b>The sink is the box edge</b>. A bigger box moves it. The "first failure stops everyone after" rule is a shortcut, not a theorem.</li>
+    </ul>
+  </div>
+  <p>Natural next steps for someone who knows graphs: compare the greedy result with a time-expanded maximum flow (an upper bound, in the sense of Ford and Fulkerson's dynamic flows); add road-specific capacities; run many fires with random wind and ignition and report a probability instead of one answer; calibrate against the July 2025 Limassol fire. None of this is built.</p>
+
+  <h2>9. Where to look in the code</h2>
+  <table class="spec">
+    <thead><tr><th>Step</th><th>Function (assets/gamecore.js)</th></tr></thead>
+    <tbody>
+      <tr><td>Graph from OSM ways</td><td><code>buildGraph</code>, <code>largestComponent</code>, <code>nearestNode</code></td></tr>
+      <tr><td>Fire ellipse, arrival time, outline</td><td><code>makeFire</code> (<code>arrival</code>, <code>outline</code>)</td></tr>
+      <tr><td>Closing times</td><td><code>closingTimes</code>, <code>closureOrder</code></td></tr>
+      <tr><td>One car</td><td><code>fastestEscape</code>, <code>latestDeparture</code></td></tr>
+      <tr><td>Capacity</td><td><code>newFlow</code>, <code>commitRoute</code></td></tr>
+      <tr><td>Many cars and counts</td><td><code>simulateConvoy</code></td></tr>
+      <tr><td>All assumptions in one place</td><td><code>ASSUMPTIONS</code> (also shown on the game page)</td></tr>
+    </tbody>
+  </table>
+  <p>The static graph measures stored with each village (number of edge-disjoint routes out, single points of failure) come from <code>tools/build_data.py</code>, which runs a unit-capacity max-flow (Menger) on the same kind of graph. Check everything yourself: <code>node tools/test_gamecore.js</code> (21 tests) and <code>python3 tools/test_build_data.py</code> (14 tests). Source: <a href="https://github.com/SofiaGots/Site_wildfire_evacuation">GitHub</a>.</p>
+</main>
+<footer id="site-footer"></footer>
+</body>
+</html>

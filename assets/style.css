@@ -179,3 +179,13 @@ body[data-page="about"] .box ul { margin: 0; }
 
 .fig.scroll { overflow-x: auto; }
 .fig.scroll svg { min-width: 600px; }
+
+/* ---- model page ---- */
+.tech { max-width: 860px; }
+.tech h2 { margin-top: 2rem; }
+.tech .fig img { display: block; width: 100%; height: auto; border-radius: 6px; }
+pre.math { background: #f0f3f6; border: 1px solid var(--line); border-radius: var(--radius); padding: .8rem 1rem; overflow-x: auto; font-size: .85rem; line-height: 1.55; margin: .6rem 0 1rem; }
+table.spec { width: 100%; border-collapse: collapse; margin: .8rem 0; font-size: .92rem; }
+table.spec caption { text-align: left; font-weight: 700; padding-bottom: .3rem; }
+table.spec th, table.spec td { text-align: left; padding: .35rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.spec th { font-weight: 600; color: var(--muted); }

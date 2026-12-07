@@ -2,7 +2,7 @@
 
 Public website of EGRESS-CY, an open research project on wildfire evacuation of the mountain villages of Cyprus (Troodos). It answers one question: *will people be able to get out in time, and how can we make sure they do?*
 
-This repository holds the site: an interactive map game where you pick a village, place a fire and see whether people can drive out in time (`index.html`), and a short About page (`about.html`). The road data comes from OpenStreetMap (`tools/build_data.py`). The traffic, fire-spread and Monte Carlo models mentioned on the About page are planned and not built.
+This repository holds the site: an interactive map game where you pick a village, place a fire and see whether people can drive out in time (`index.html`), a short About page (`about.html`) and a technical page for people who know graphs (`model.html`). The road data comes from OpenStreetMap (`tools/build_data.py`). The traffic and fire models are deliberately simple; better ones are planned and not built.
 
 > **Research project, not an official tool.** Nothing here is an evacuation instruction or a live warning. In an emergency call 112 and follow the authorities.
 
@@ -12,24 +12,30 @@ This repository holds the site: an interactive map game where you pick a village
 |---|---|
 | `index.html` | The game: map, controls and result |
 | `about.html` | What it is, how it works, what it leaves out, data and licences |
-| `assets/` | `gamecore.js` (roads, fire, queues; no page code), `game.js` (the game page), `site.js` (header and footer), `style.css` |
+| `model.html` | The graph, closing times, queues and counting, in technical terms |
+| `assets/` | `gamecore.js` (roads, fire, queues; no page code), `game.js` (the game page), `site.js` (header and footer), `style.css`, `fig-graph.svg` and `fig-sweep.svg` (figures drawn from the real data) |
 | `data/` | Road data read by the game; format in [`data/README.md`](data/README.md) |
-| `tools/` | `build_data.py` (downloads and prepares the data), `test_build_data.py` and `test_gamecore.js` (tests) |
+| `tools/` | `build_data.py` (downloads and prepares the data), `make_figures.js` (redraws the two figures on `model.html`), `test_build_data.py` and `test_gamecore.js` (tests) |
 | `.github/workflows/pages.yml` | Optional: deploys the site to GitHub Pages when started by hand |
 
 There is no build step: the site is plain HTML, CSS and JavaScript, plus [MapLibre GL JS](https://maplibre.org/) loaded from a CDN and OpenStreetMap raster tiles.
 
-## Add more villages
+## Villages
 
-The data script finds the four core villages (Malia, Lofou, Kividez, Monagri) and also every other named village or hamlet within 5 km of them that sits on the road network. Run it on a computer with internet access:
+The script always looks for four **core villages**: Malia, Lofou, Kividez and Monagri. They set the size of the map. It then adds every other named village or hamlet within 5 km of them that sits on the road network and has a way out (today 22 more, 26 in total). Villages that are not on a road, or have no route out, are left out, and the script says which. Run it on a computer with internet access:
 
 ```bash
-python3 tools/build_data.py              # core villages plus nearby ones, downloads from OpenStreetMap
-python3 tools/build_data.py --more-km 0  # only the four core villages
+python3 tools/build_data.py                              # core villages plus nearby ones
+python3 tools/build_data.py --more-km 0                  # only the four core villages
 python3 tools/build_data.py --more-km 8 --max-extra 40   # look further, allow more villages
 ```
 
-It prints which villages it found and which it left out (not on a road, or no way out). The map area grows with the villages, so the files in `data/` get bigger and every village's route out is measured to the new, farther edge. With more than 8 villages the game shows a drop-down list instead of buttons.
+Things to know:
+
+- **There is no limit of four or eight.** Any number works. With up to 8 villages the game shows one button per village; with more it shows a drop-down list, because buttons would take too much room. On the map, village names appear only for the selected village and when you zoom in, so many markers stay readable.
+- **The map grows with the villages**, so the files in `data/` get bigger and every village's route out is measured to the new, farther edge. A village near the edge of the box can look better or worse only because of where the edge is.
+- `--max-extra` (default 30) is the most extra villages the script will keep.
+- After a rebuild, run `node tools/make_figures.js` to redraw the figures on `model.html`, and the tests below.
 
 ## Build the map data
 

@@ -2,7 +2,8 @@
 (function () {
   var pages = [
     ["index.html", "game", "Game"],
-    ["about.html", "about", "About"]
+    ["about.html", "about", "About"],
+    ["model.html", "model", "Model"]
   ];
   var current = document.body.getAttribute("data-page");
 
