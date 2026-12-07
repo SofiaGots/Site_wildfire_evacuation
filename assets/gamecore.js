@@ -6,7 +6,7 @@
 (function (root) {
   "use strict";
 
-  var VERSION = 4; // bump when the engine's interface changes; game.js checks it
+  var VERSION = 5; // bump when the engine's interface changes; game.js checks it
 
   var ASSUMPTIONS = {
     // Free-flow driving speed in km/h by OpenStreetMap road class. Rough values for narrow mountain roads.
@@ -162,11 +162,12 @@
       return (d * (1 - ecc * Math.cos(theta))) / (R * (1 - ecc));
     }
     // Outline of the burning area t minutes after ignition, as [lon, lat] points.
-    function outline(t, points) {
+    // With extraM > 0 the outline is pushed outward by that many metres (the keep-away zone around the fire).
+    function outline(t, points, extraM) {
       var out = [], N = points || 72;
       for (var i = 0; i <= N; i++) {
         var th = (2 * Math.PI * i) / N;
-        var r = (t * R * (1 - ecc)) / (1 - ecc * Math.cos(th));
+        var r = (t * R * (1 - ecc)) / (1 - ecc * Math.cos(th)) + (extraM || 0);
         var bearing = toward + th;
         out.push(g.proj.inv(c.x + r * Math.sin(bearing), c.y + r * Math.cos(bearing)));
       }

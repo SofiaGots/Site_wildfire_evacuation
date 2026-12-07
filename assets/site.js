@@ -15,7 +15,7 @@
       })
       .join("");
     header.innerHTML =
-      '<a class="brand" href="index.html">egress-cy</a><nav aria-label="Main">' + links + "</nav>";
+      '<a class="brand" href="index.html">EGRESS <small>Troodos</small></a><nav aria-label="Main">' + links + "</nav>";
   }
 
   var footer = document.getElementById("site-footer");

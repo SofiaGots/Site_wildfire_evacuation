@@ -5,108 +5,149 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Can they get out in time? | EGRESS-CY</title>
-  <meta name="description" content="Place a fire on the map, pick a Troodos village and see whether people can drive out in time.">
+  <meta name="description" content="Start a fire on the map of a Troodos village and see whether the people can drive out before the roads close.">
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-  <link rel="stylesheet" href="assets/style.css?v=4">
+  <link rel="stylesheet" href="assets/style.css?v=5">
   <script src="assets/site.js" defer></script>
 </head>
 <body data-page="game">
 <header id="site-header"></header>
 <main>
-  <h1>Can they get out in time?</h1>
-  <p class="lede">Pick a village, click the map to start a fire, and see whether the cars get out before the roads close. A simple model, not a forecast: <a href="about.html">how it works and what it leaves out</a>.</p>
+  <section class="intro">
+    <h1>Can they get out in time?</h1>
+    <p class="lede">Start a fire next to a mountain village and watch whether the cars can drive out before the fire closes the roads.</p>
+    <ol class="steps">
+      <li><b>1</b> Pick a village</li>
+      <li><b>2</b> Click the map to start a fire</li>
+      <li><b>3</b> Press Play</li>
+    </ol>
+  </section>
 
   <div class="game">
     <div class="game-map">
-      <div id="map" role="application" aria-label="Map: click to place the fire"></div>
+      <div class="map-wrap">
+        <div id="map" role="application" aria-label="Map: click to place the fire"></div>
+        <div id="map-hint" class="map-hint">Click anywhere on the map to start a fire</div>
+      </div>
       <div class="timebar">
         <button id="play" type="button" disabled>Play</button>
         <input id="time" type="range" min="0" max="180" step="1" value="0" aria-label="Minutes after the fire starts" disabled>
         <select id="play-speed" aria-label="Playback speed">
-          <option value="1">1 min per second</option>
-          <option value="2" selected>2 min per second</option>
-          <option value="6">6 min per second</option>
+          <option value="1">slow</option>
+          <option value="2" selected>normal</option>
+          <option value="6">fast</option>
         </select>
         <span id="time-label" class="muted">Minute 0</span>
       </div>
-      <p class="legend muted">
-        <span><i class="sw" style="background:#ff5a1f"></i>fire</span>
-        <span><i class="sw" style="background:#d1242f"></i>closed road</span>
-        <span><i class="sw" style="background:#0969da"></i>first car's route</span>
-        <span><i class="sw" style="background:#bf8700"></i>other roads cars use</span>
-        <span><i class="sw dot" style="background:#8b949e"></i>waiting</span>
-        <span><i class="sw dot" style="background:#0969da"></i>driving</span>
-        <span><i class="sw dot" style="background:#2da44e"></i>out</span>
-        <span><i class="sw dot" style="background:#d1242f"></i>cut off</span>
-      </p>
     </div>
 
     <aside class="panel">
-      <h2>Result</h2>
-      <div id="result" class="box" aria-live="polite">Loading the road network...</div>
+      <section class="card" aria-labelledby="result-title">
+        <h2 id="result-title">Result</h2>
+        <div id="result" aria-live="polite">Loading the road network...</div>
+        <p class="share"><button id="copy-link" type="button">Copy link to this scenario</button> <span id="copy-note" class="muted" role="status"></span></p>
+      </section>
 
-      <h2>1. Village</h2>
-      <div id="village-buttons" class="buttons"></div>
+      <section class="card">
+        <h2><span class="num">1</span> Village</h2>
+        <div id="village-buttons" class="buttons"></div>
+      </section>
 
-      <h2>2. Fire</h2>
-      <p class="muted">Click the map to place the fire. Click again to move it.</p>
-      <p><button id="random-fire" type="button" disabled>Random fire on the way out</button></p>
-      <label for="wind-from">Wind blows from
-        <select id="wind-from">
-          <option value="0">north</option>
-          <option value="45">north-east</option>
-          <option value="90">east</option>
-          <option value="135">south-east</option>
-          <option value="180">south</option>
-          <option value="225">south-west</option>
-          <option value="270">west</option>
-          <option value="315">north-west</option>
-        </select>
-      </label>
-      <label for="wind-speed">Wind speed <output id="wind-speed-out"></output>
-        <input id="wind-speed" type="range" min="0" max="60" step="5">
-      </label>
-      <label for="fire-speed">Vegetation
-        <select id="fire-speed">
-          <option value="0.25">damp, slow burning</option>
-          <option value="0.5">dry</option>
-          <option value="0.8">very dry, fast burning</option>
-        </select>
-      </label>
-      <p class="muted" id="fire-speed-note"></p>
-
-      <h2>3. People</h2>
-      <label for="delay">Start leaving <output id="delay-out"></output>
-        <input id="delay" type="range" min="0" max="90" step="5">
-      </label>
-      <label for="spread">Everyone sets off within <output id="spread-out"></output>
-        <input id="spread" type="range" min="0" max="30" step="5">
-      </label>
-      <label for="cars">Cars leaving <output id="cars-out"></output>
-        <input id="cars" type="range" min="10" max="600" step="10">
-      </label>
-      <details>
-        <summary>Road capacity and assumptions</summary>
-        <label for="capacity">Cars one road lets in <output id="capacity-out"></output>
-          <input id="capacity" type="range" min="200" max="1500" step="100">
+      <section class="card">
+        <h2><span class="num">2</span> Fire</h2>
+        <p class="muted">Click the map to place the fire. Click again to move it.</p>
+        <p class="buttons"><button id="random-fire" type="button" disabled>Random fire on the way out</button></p>
+        <label for="wind-from">Wind blows from
+          <select id="wind-from">
+            <option value="0">north</option>
+            <option value="45">north-east</option>
+            <option value="90">east</option>
+            <option value="135">south-east</option>
+            <option value="180">south</option>
+            <option value="225">south-west</option>
+            <option value="270">west</option>
+            <option value="315">north-west</option>
+          </select>
         </label>
-        <ul id="game-assumptions" class="muted"></ul>
-      </details>
-      <details>
-        <summary>Things to try</summary>
-        <ul class="muted">
-          <li>Put the fire on the main road out and see where the cars are sent instead.</li>
-          <li>Keep the fire and change the wind direction: the same spot can be harmless or deadly.</li>
-          <li>Move "start leaving" to find the last minute when everyone still gets out.</li>
-          <li>Raise the number of cars and watch a queue build, and the cars spread over more roads.</li>
-        </ul>
-      </details>
+        <label for="wind-speed">Wind speed <output id="wind-speed-out"></output>
+          <input id="wind-speed" type="range" min="0" max="60" step="5">
+        </label>
+        <label for="fire-speed">Vegetation
+          <select id="fire-speed">
+            <option value="0.25">damp, burns slowly</option>
+            <option value="0.5">dry</option>
+            <option value="0.8">very dry, burns fast</option>
+          </select>
+        </label>
+        <p class="muted small" id="fire-speed-note"></p>
+      </section>
+
+      <section class="card">
+        <h2><span class="num">3</span> People</h2>
+        <label for="delay">Start leaving <output id="delay-out"></output>
+          <input id="delay" type="range" min="0" max="90" step="5">
+        </label>
+        <label for="spread">Everyone sets off within <output id="spread-out"></output>
+          <input id="spread" type="range" min="0" max="30" step="5">
+        </label>
+        <label for="cars">Cars leaving <output id="cars-out"></output>
+          <input id="cars" type="range" min="10" max="600" step="10">
+        </label>
+        <details>
+          <summary>Road capacity and assumptions</summary>
+          <label for="capacity">Cars one road lets in <output id="capacity-out"></output>
+            <input id="capacity" type="range" min="200" max="1500" step="100">
+          </label>
+          <ul id="game-assumptions" class="muted small"></ul>
+        </details>
+      </section>
+
+      <section class="card">
+        <h2>Try an example</h2>
+        <p class="muted small">Each one puts a fire on the village's main road and sets the wind and the people.</p>
+        <div class="buttons" id="examples">
+          <button type="button" data-example="early">Leave early</button>
+          <button type="button" data-example="late">Leave late</button>
+          <button type="button" data-example="crowded">Crowded exit</button>
+          <button type="button" id="reset">Start over</button>
+        </div>
+      </section>
     </aside>
+
+    <section class="card legend-card" aria-labelledby="legend-title">
+      <h2 id="legend-title">What you see on the map</h2>
+      <ul class="legend">
+        <li><span class="key"><i class="k-village"></i></span><span><b>Yellow dots with names:</b> the four villages. Click one to choose it.</span></li>
+        <li><span class="key"><i class="k-fire-dot"></i></span><span><b>Orange dot:</b> where the fire starts. Click the map again to move it.</span></li>
+        <li><span class="key"><i class="k-burn"></i></span><span><b>Orange area:</b> the ground that is burning at the minute shown under the map. It grows as time passes and stretches the way the wind blows.</span></li>
+        <li><span class="key"><i class="k-danger"></i></span><span><b>Red dashed line:</b> the danger zone, the burning area plus 400 m and about 3 minutes of warning. Cars do not drive into it.</span></li>
+        <li><span class="key"><i class="k-closed"></i></span><span><b>Thick red roads:</b> roads inside the danger zone. They can no longer be used.</span></li>
+        <li><span class="key"><i class="k-roads"></i></span><span><b>Thin green lines:</b> all the roads the game knows, taken from OpenStreetMap.</span></li>
+        <li><span class="key"><i class="k-first"></i></span><span><b>Blue line:</b> the road the first car takes.</span></li>
+        <li><span class="key"><i class="k-others"></i></span><span><b>Amber dashed lines:</b> other roads that cars take when the first one is full or closed.</span></li>
+        <li><span class="key"><i class="k-base"></i></span><span><b>Grey dashed line:</b> the road the first car would take if there were no fire.</span></li>
+        <li><span class="key"><i class="k-dots"></i></span><span><b>Small dots:</b> the cars. <b class="c-wait">Grey</b> still at home, <b class="c-drive">blue</b> driving, <b class="c-out">green</b> out of the area, <b class="c-stuck">red</b> cut off by the fire.</span></li>
+        <li><span class="key"><i class="k-frame"></i></span><span><b>Dotted frame:</b> the edge of the area. A car that reaches it counts as out.</span></li>
+      </ul>
+      </section>
   </div>
+
+  <section class="card plain" aria-labelledby="plain-title">
+    <h2 id="plain-title">How it works, in simple words</h2>
+    <p>This is not a prediction of a real fire. It answers one question: <em>if a fire started here, in this wind, and people left at this time, would they get out?</em> The computer does five things.</p>
+    <ol>
+      <li><b>It knows the roads.</b> Every road around the four villages comes from OpenStreetMap, with a driving speed for each kind of road: 20 km/h on village streets up to 50 km/h on main roads.</li>
+      <li><b>It grows the fire.</b> The fire starts where you click and spreads as an oval that stretches the way the wind blows. More wind and drier plants make it faster. Real fires are messier: hills and embers are not included.</li>
+      <li><b>It closes roads.</b> A road is closed a few minutes before the fire gets near, and cars stay at least 400 m away from the flames.</li>
+      <li><b>It sends the cars.</b> At the minute a car sets off, it looks for the road that gets it out soonest. A road lets only so many cars in per hour, so queues form, and when one road fills up, later cars take another road if that is faster.</li>
+      <li><b>It counts.</b> A car is out when it reaches the edge of the area before the roads on its way close. The number to look at is "leave by": the last minute a car can still set off and make it. Trying many starting minutes finds it.</li>
+    </ol>
+    <p>The exact minutes are not to be trusted. What the game is good for is comparing: leave 10 minutes earlier, change the wind, add more cars, and see what changes. More in <a href="about.html">About</a>.</p>
+  </section>
 </main>
 <footer id="site-footer"></footer>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="assets/gamecore.js?v=4"></script>
-<script src="assets/game.js?v=4"></script>
+<script src="assets/gamecore.js?v=5"></script>
+<script src="assets/game.js?v=5"></script>
 </body>
 </html>

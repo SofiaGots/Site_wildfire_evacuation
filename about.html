@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>About | EGRESS-CY</title>
   <meta name="description" content="What the evacuation game is, how it works, what it leaves out and where its data comes from.">
-  <link rel="stylesheet" href="assets/style.css?v=4">
+  <link rel="stylesheet" href="assets/style.css?v=5">
   <script src="assets/site.js" defer></script>
 </head>
 <body data-page="about">
@@ -25,7 +25,7 @@
   <ul>
     <li><strong>Roads.</strong> From OpenStreetMap, treated as two-way. A car drives at a speed set by the road class: residential 20 km/h, unclassified 30, tertiary 40, secondary 45, primary 50 (25 for anything else). Smoke and bends do not slow anyone.</li>
     <li><strong>Fire.</strong> It starts where you click and spreads as an ellipse stretched downwind, using the standard length-to-breadth formula for wind-driven fires (Anderson, 1983). The head of the fire moves at the vegetation's calm-wind speed (0.25, 0.5 or 0.8 km/h) times (1 + wind speed / 4 km/h). That is a rule of thumb chosen so that stronger wind means a faster, bigger fire, not a measured law.</li>
-    <li><strong>Closing roads.</strong> A road counts as closed from 3 minutes before the fire front reaches it, and cars keep at least 400 m from the burning area. A car may use a road only if it gets through before it closes.</li>
+    <li><strong>Closing roads.</strong> A road counts as closed from 3 minutes before the fire front reaches it, and cars keep at least 400 m from the burning area. A car may use a road only if it gets through before it closes. On the game map the red dashed line is the edge of this danger zone, and the thick red roads are the closed ones.</li>
     <li><strong>Traffic.</strong> Every road lets cars in one at a time, at the capacity you set (800 cars an hour by default). Cars set off one after another and each takes the way out that gets it out soonest, given the queues the cars before it made. So when one road fills up, later cars take another road if it is faster for them. Where there is only one road out, a queue is all that can happen.</li>
     <li><strong>Start and finish.</strong> Cars start at the road point nearest the village centre. "Out" means reaching the edge of the map area, about 4 km beyond the villages.</li>
   </ul>

@@ -251,6 +251,17 @@ test("with a fire, every car in the convoy waits and drives only where the road 
   });
 });
 
+test("the keep-away outline is exactly where roads close", () => {
+  const c = starts.Malia;
+  const f = G.makeFire(g, { lon: c.lon, lat: c.lat, windFromDeg: 270, windKmh: 20, headKmh: 3 });
+  [10, 30, 60].forEach((t) => {
+    f.outline(t, 36, 400).forEach(([lon, lat]) => {
+      const p = g.proj.fwd(lon, lat);
+      assert(Math.abs(f.arrival(p.x, p.y, 400) - t) < 0.05, "buffered outline at minute " + t);
+    });
+  });
+});
+
 test("closure order is sorted and covers only edges that close in time", () => {
   const c = starts.Monagri;
   const f = G.makeFire(g, { lon: c.lon, lat: c.lat, windFromDeg: 0, windKmh: 15, headKmh: 2 });
