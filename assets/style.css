@@ -73,10 +73,11 @@ code { background: #eef2f6; border: 1px solid var(--line); padding: .05rem .3rem
 .map-wrap { position: relative; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin-bottom: .6rem; }
 #map { height: 66vh; min-height: 420px; }
 .map-hint { position: absolute; left: 50%; bottom: 1rem; transform: translateX(-50%); background: rgba(28, 38, 48, .88); color: #fff; padding: .45rem 1rem; border-radius: 999px; font-size: .9rem; pointer-events: none; white-space: nowrap; max-width: 92%; overflow: hidden; text-overflow: ellipsis; }
-.village-marker { position: relative; width: 16px; height: 16px; cursor: pointer; }
+/* Markers must stay position:absolute (the map library places them with a transform); never set position: relative on them. */
+.village-marker { position: absolute; top: 0; left: 0; width: 16px; height: 16px; cursor: pointer; }
 .village-marker .dot { display: block; width: 16px; height: 16px; border-radius: 50%; background: #f2b705; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
 .village-marker .label { position: absolute; left: 20px; top: -1px; white-space: nowrap; pointer-events: none; font: 700 13px var(--sans); color: #1c2630; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 5px #fff; }
-.fire-marker { width: 18px; height: 18px; border-radius: 50%; background: var(--fire); border: 2px solid #fff; box-shadow: 0 0 10px 4px rgba(255, 90, 31, .6); }
+.fire-marker { position: absolute; top: 0; left: 0; width: 18px; height: 18px; border-radius: 50%; background: var(--fire); border: 2px solid #fff; box-shadow: 0 0 10px 4px rgba(255, 90, 31, .6); }
 
 .timebar { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-bottom: .9rem; }
 .timebar input { flex: 1; min-width: 8rem; accent-color: var(--accent); }
