@@ -129,7 +129,7 @@ details summary { cursor: pointer; margin-bottom: .6rem; font-size: .9rem; color
 .k-base { width: 30px; height: 0; border-top: 3px dotted #57606a; }
 .k-dots { width: 30px; height: 10px; background: radial-gradient(circle at 5px 5px, var(--grey) 4px, transparent 4.5px), radial-gradient(circle at 15px 5px, var(--blue) 4px, transparent 4.5px), radial-gradient(circle at 25px 5px, #2da44e 4px, transparent 4.5px); }
 .k-frame { width: 28px; height: 16px; border: 2px dotted #57606a; }
-.c-wait { color: var(--grey); } .c-drive { color: var(--blue); } .c-out { color: var(--green); } .c-stuck { color: var(--danger); }
+.c-near { color: #fb8500; } .c-wait { color: var(--grey); } .c-drive { color: var(--blue); } .c-out { color: var(--green); } .c-stuck { color: var(--danger); }
 
 .plain ol { padding-left: 1.2rem; }
 .plain li { margin-bottom: .55rem; }
@@ -149,3 +149,8 @@ footer { border-top: 1px solid var(--line); padding-top: 1rem; padding-bottom: 2
   .map-hint { font-size: .82rem; white-space: normal; text-align: center; border-radius: 12px; }
   header { flex-wrap: wrap; }
 }
+
+/* village labels: always for the chosen village, for all of them once zoomed in */
+.village-marker .label { display: none; }
+.village-marker.selected .label, #map.zoomed .village-marker .label { display: block; }
+#village-select { width: 100%; }

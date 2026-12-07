@@ -27,6 +27,40 @@ def raw(*ways):
     return {"elements": list(ways)}
 
 
+def place(nid, name, lat, lon, kind="village", **tags):
+    return {"type": "node", "id": nid, "lat": lat, "lon": lon, "tags": {"place": kind, "name": name, **tags}}
+
+
+class ExtraVillageTests(unittest.TestCase):
+    CORE = {"Malia": (34.8167, 32.7827, "Mallia"), "Lofou": (34.8159, 32.8754, "Lofou")}
+
+    def test_picks_named_places_nearby_and_skips_core_duplicates_and_far_ones(self):
+        raw_places = {"elements": [
+            place(1, "Mallia", 34.8167, 32.7827),                 # a core village under its OSM name
+            place(2, "Pachna", 34.7830, 32.7990),                 # near: kept
+            place(3, "Far village", 35.5, 33.5),                  # too far
+            place(4, "Malia hamlet", 34.8168, 32.7828),           # within 400 m of a core village: same place
+            place(5, "Vouni", 34.7600, 32.8300, **{"name:en": "Vouni (en)"}),  # English name preferred
+        ]}
+        out = bd.pick_extra_villages(raw_places, self.CORE, km=8)
+        self.assertEqual(sorted(out), ["Pachna", "Vouni (en)"])
+        self.assertEqual(out["Vouni (en)"][2], "Vouni")  # osm name kept as it is in OSM
+
+    def test_same_name_twice_keeps_the_nearest_and_limit_applies(self):
+        raw_places = {"elements": [
+            place(1, "Dupe", 34.80, 32.80), place(2, "Dupe", 34.78, 32.84),
+            place(3, "A", 34.79, 32.79), place(4, "B", 34.78, 32.83), place(5, "C", 34.77, 32.85),
+        ]}
+        out = bd.pick_extra_villages(raw_places, self.CORE, km=10)
+        self.assertEqual(list(out).count("Dupe"), 1)
+        self.assertEqual(len(bd.pick_extra_villages(raw_places, self.CORE, km=10, limit=2)), 2)
+
+    def test_query_asks_for_villages_and_hamlets_with_a_name(self):
+        q = bd.extra_places_query(self.CORE, 6)
+        self.assertIn("village|hamlet", q)
+        self.assertIn('["name"]', q)
+
+
 class AnalysisTests(unittest.TestCase):
     def test_single_road_out_is_all_single_points(self):
         # V(1) - 2 - 3 - 4(outside)

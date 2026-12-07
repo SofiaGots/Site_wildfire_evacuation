@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   var G = window.GameCore;
-  var NEEDS_ENGINE = 5;
+  var NEEDS_ENGINE = 6;
   if (!G || G.VERSION !== NEEDS_ENGINE) {
     // The browser has kept an old copy of one of the two script files.
     document.getElementById("result").textContent = "The page is using an old copy of its scripts. Reload it with Cmd+Shift+R (Ctrl+F5 on Windows).";
@@ -89,7 +89,8 @@
     var s = starts[state.village];
     var fire = G.makeFire(graph, { lon: state.fire[0], lat: state.fire[1], windFromDeg: state.windFrom, windKmh: state.windKmh, baseKmh: state.baseKmh });
     var closing = G.closingTimes(graph, fire);
-    var convoy = G.simulateConvoy(graph, s.node, closing, { startMin: state.delay, cars: state.cars, spreadMin: state.spread, capacityPerHour: state.capacity, detail: true });
+    var comfort = G.closingTimes(graph, fire, undefined, G.ASSUMPTIONS.comfortBufferM);
+    var convoy = G.simulateConvoy(graph, s.node, closing, { startMin: state.delay, cars: state.cars, spreadMin: state.spread, capacityPerHour: state.capacity, detail: true, comfort: comfort });
     var first = convoy.firstRoute || G.fastestEscape(graph, s.node, convoy.firstStartMin, closing);
     var order = G.closureOrder(graph, closing, HORIZON);
     var approach = Infinity;
@@ -174,8 +175,10 @@
         : "All cars use the same road out, so a queue builds when more than " + state.capacity + " cars an hour want it.");
       line("The last car is out at minute " + whole(c.lastOut) + ".");
     }
-    if (sim.first.ok && sim.approachM < 1500) {
-      line("Note: the first car passes " + whole(Math.round(sim.approachM / 50) * 50) + " m from where the fire started. The game lets cars drive past if they get through in time; in a real fire many people would not dare.");
+    if (c.risky > 0) {
+      line(c.risky + (c.risky === 1 ? " car" : " cars") + " had to drive within " + (G.ASSUMPTIONS.comfortBufferM / 1000) + " km of the fire because no other road was open. The game lets them through if they get past in time; in a real fire many people would not dare.");
+    } else if (c.escaped > 0) {
+      line("Every car stayed at least " + (G.ASSUMPTIONS.comfortBufferM / 1000) + " km from the fire.");
     }
     box.appendChild(ul);
   }
@@ -251,7 +254,7 @@
         var times = r.times, entries = r.entries, last = times.length - 1;
         if (t >= times[last]) { status = "out"; pos = car.done; }
         else {
-          status = "drive";
+          status = c.risky ? "near" : "drive";
           var lo = 0, hi = last - 1; // the stretch whose entry time is the latest one not after t
           while (hi > lo) {
             var mid = (lo + hi + 1) >> 1;
@@ -277,11 +280,15 @@
     fireMarker.setLngLat(state.fire).addTo(map);
   }
   function drawVillageButtons() {
-    Array.prototype.forEach.call($("village-buttons").children, function (b) {
+    Array.prototype.forEach.call($("village-buttons").querySelectorAll("button"), function (b) {
       b.setAttribute("aria-pressed", b.getAttribute("data-village") === state.village ? "true" : "false");
     });
+    var sel = $("village-select");
+    if (sel) sel.value = state.village;
     Object.keys(markers).forEach(function (n) {
-      markers[n].getElement().style.opacity = n === state.village ? "1" : "0.65";
+      var el = markers[n].getElement();
+      el.style.opacity = n === state.village ? "1" : "0.7";
+      el.classList.toggle("selected", n === state.village);
     });
   }
 
@@ -335,12 +342,12 @@
   });
 
   // ---------------------------------------------------------------- examples, reset, share
-  // A fire on the village's usual way out, about 1.5 km from the village, with the wind pushing it toward the village.
+  // A fire on the village's usual way out, about 3 km from the village, with the wind pushing it toward the village.
   function fireOnMainRoad() {
     var s = starts[state.village], route = s.base && s.base.ok ? s.base.path : [], pick = null;
     for (var i = 0; i < route.length && !pick; i++) {
       var n0 = route[i];
-      if (!graph.outside[n0] && Math.hypot(graph.x[n0] - graph.x[s.node], graph.y[n0] - graph.y[s.node]) >= 1500) pick = n0;
+      if (!graph.outside[n0] && Math.hypot(graph.x[n0] - graph.x[s.node], graph.y[n0] - graph.y[s.node]) >= 3000) pick = n0;
     }
     if (pick === null) pick = route[Math.floor(route.length / 2)];
     if (pick === undefined) return false;
@@ -349,20 +356,22 @@
     state.windFrom = Math.round((((bearing + 180) % 360) + 360) % 360 / 45) * 45 % 360;
     return true;
   }
+  // `before`: start people this many minutes before the last moment a single car could still make it, so each example is a close call in every village.
   var EXAMPLES = {
     early: { delay: 5, spread: 10, cars: 150, windKmh: 15, baseKmh: 0.5, capacity: 800 },
-    late: { delay: 40, spread: 10, cars: 150, windKmh: 20, baseKmh: 0.5, capacity: 800 },
-    crowded: { delay: 10, spread: 10, cars: 500, windKmh: 15, baseKmh: 0.5, capacity: 800 }
+    late: { before: 5, spread: 10, cars: 150, windKmh: 20, baseKmh: 0.5, capacity: 800 },
+    crowded: { before: 20, spread: 10, cars: 500, windKmh: 15, baseKmh: 0.5, capacity: 800 }
   };
   Array.prototype.forEach.call(document.querySelectorAll("[data-example]"), function (b) {
     b.addEventListener("click", function () {
       if (!graph || !fireOnMainRoad()) return;
       var ex = EXAMPLES[b.getAttribute("data-example")];
-      Object.keys(ex).forEach(function (k) { state[k] = ex[k]; });
-      if (b.getAttribute("data-example") === "late") {
-        // Start people 5 minutes before the last moment a single car could still make it, so it is a close call in every village.
+      Object.keys(ex).forEach(function (k) { if (k !== "before") state[k] = ex[k]; });
+      if (ex.before !== undefined) {
+        state.delay = 5;
         compute();
-        if (sim && sim.latest !== null && isFinite(sim.latest)) state.delay = Math.max(5, Math.min(90, Math.round((sim.latest - 5) / 5) * 5));
+        if (sim && sim.latest !== null && isFinite(sim.latest)) state.delay = Math.max(5, Math.min(90, Math.round((sim.latest - ex.before) / 5) * 5));
+        else state.delay = 40;
       }
       stop();
       state.t = 0;
@@ -429,6 +438,7 @@
     var sp = A.speedKmh;
     [
       "Driving speed by road class, in km/h: residential " + sp.residential + ", unclassified " + sp.unclassified + ", tertiary " + sp.tertiary + ", secondary " + sp.secondary + ", primary " + sp.primary + ". Everyone drives at these speeds; smoke and bends do not slow anyone.",
+      "Drivers prefer roads that stay at least " + A.comfortBufferM / 1000 + " km from the burning area. They take a road closer than that, but never closer than " + A.safetyBufferM + " m, only if no other way out is open.",
       "A road counts as closed from " + A.safetyMarginMin + " minutes before the fire front reaches it, and cars keep at least " + A.safetyBufferM + " m away from the burning area.",
       "The fire starts where you click, at minute 0, and spreads as an ellipse stretched downwind. Wind and fire speed are your choices, not forecasts.",
       "The head of the fire moves at the vegetation's calm-wind speed (0.25, 0.5 or 0.8 km/h) times (1 + wind speed / " + A.windSpeedScaleKmh + " km/h). This is a rule of thumb, not a measured law.",
@@ -451,6 +461,12 @@
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
+    function labels() {
+      var z = typeof map.getZoom === "function" ? map.getZoom() : 12;
+      $("map").classList.toggle("zoomed", z >= 11);
+    }
+    map.on("zoom", labels);
+    map.on("load", labels);
     return new Promise(function (resolve) { map.on("load", resolve); });
   }
 
@@ -479,7 +495,7 @@
       id: "cars", type: "circle", source: "cars",
       paint: {
         "circle-radius": 4.5, "circle-stroke-width": 1, "circle-stroke-color": "#ffffff",
-        "circle-color": ["match", ["get", "status"], "wait", "#8b949e", "drive", "#0969da", "out", "#2da44e", "stuck", "#d1242f", "#8b949e"]
+        "circle-color": ["match", ["get", "status"], "wait", "#8b949e", "drive", "#0969da", "near", "#fb8500", "out", "#2da44e", "stuck", "#d1242f", "#8b949e"]
       }
     });
   }
@@ -495,12 +511,29 @@
       wrap.appendChild(label);
       wrap.addEventListener("click", function (ev) { ev.stopPropagation(); selectVillage(name); });
       markers[name] = new maplibregl.Marker({ element: wrap }).setLngLat([s.lon, s.lat]).addTo(map);
-      var b = el("button", name);
-      b.type = "button";
-      b.setAttribute("data-village", name);
-      b.addEventListener("click", function () { selectVillage(name); });
-      $("village-buttons").appendChild(b);
+      if (list.length <= 8) {
+        var b = el("button", name);
+        b.type = "button";
+        b.setAttribute("data-village", name);
+        b.addEventListener("click", function () { selectVillage(name); });
+        $("village-buttons").appendChild(b);
+      }
     });
+    if (list.length > 8) {
+      // Many villages: a drop-down list is easier to use than a wall of buttons.
+      var sel = document.createElement("select");
+      sel.id = "village-select";
+      sel.setAttribute("aria-label", "Village");
+      list.slice().sort().forEach(function (name) {
+        var o = document.createElement("option");
+        o.value = name;
+        o.textContent = name;
+        sel.appendChild(o);
+      });
+      sel.addEventListener("change", function () { selectVillage(sel.value); });
+      $("village-buttons").appendChild(sel);
+      $("village-buttons").insertAdjacentHTML("afterend", '<p class="muted small">Or click a yellow dot on the map. ' + list.length + ' villages.</p>');
+    }
   }
 
   function selectVillage(name) {
@@ -520,7 +553,7 @@
       villages.features.forEach(function (f) {
         var p = f.geometry.coordinates, snap = G.nearestNode(graph, p[0], p[1], mask);
         var name = f.properties.name;
-        starts[name] = { node: snap.node, lon: p[0], lat: p[1], base: G.fastestEscape(graph, snap.node, 0, null) };
+        starts[name] = { node: snap.node, lon: p[0], lat: p[1], extra: !!f.properties.extra, base: G.fastestEscape(graph, snap.node, 0, null) };
         names.push(name);
       });
       state.village = names[0];

@@ -262,6 +262,25 @@ test("the keep-away outline is exactly where roads close", () => {
   });
 });
 
+test("drivers keep away from the fire when another road is open", () => {
+  let fewer = 0;
+  Object.values(starts).forEach((s) => {
+    const base = G.fastestEscape(g, s.start.node, 0, null);
+    const pick = base.path.find((n) => !g.outside[n] && Math.hypot(g.x[n] - g.x[s.start.node], g.y[n] - g.y[s.start.node]) >= 3000);
+    if (pick === undefined) return;
+    const f = G.makeFire(g, { lon: g.lon[pick], lat: g.lat[pick], windFromDeg: 270, windKmh: 15, baseKmh: 0.5 });
+    const cl = G.closingTimes(g, f), comfort = G.closingTimes(g, f, undefined, G.ASSUMPTIONS.comfortBufferM);
+    const run = (o) => G.simulateConvoy(g, s.start.node, cl, Object.assign({ startMin: 5, cars: 100, spreadMin: 10, capacityPerHour: 800, detail: true }, o));
+    const near = (r) => r.list.filter((c) => c.route && c.route.path.some((n, i) => i > 0 && comfort.node[n] <= c.route.times[i])).length;
+    const withRule = run({ comfort }), without = run({});
+    assert.strictEqual(withRule.risky, near(withRule), "risky count matches the routes");
+    assert(near(withRule) <= near(without), "the rule never sends more cars near the fire");
+    assert(withRule.escaped >= without.escaped, "the rule never lets fewer cars out: it only tries the careful road first");
+    if (near(withRule) < near(without)) fewer++;
+  });
+  assert(fewer >= 1, "the rule should help in at least one village");
+});
+
 test("closure order is sorted and covers only edges that close in time", () => {
   const c = starts.Monagri;
   const f = G.makeFire(g, { lon: c.lon, lat: c.lat, windFromDeg: 0, windKmh: 15, headKmh: 2 });

@@ -19,6 +19,18 @@ This repository holds the site: an interactive map game where you pick a village
 
 There is no build step: the site is plain HTML, CSS and JavaScript, plus [MapLibre GL JS](https://maplibre.org/) loaded from a CDN and OpenStreetMap raster tiles.
 
+## Add more villages
+
+The data script finds the four core villages (Malia, Lofou, Kividez, Monagri) and also every other named village or hamlet within 5 km of them that sits on the road network. Run it on a computer with internet access:
+
+```bash
+python3 tools/build_data.py              # core villages plus nearby ones, downloads from OpenStreetMap
+python3 tools/build_data.py --more-km 0  # only the four core villages
+python3 tools/build_data.py --more-km 8 --max-extra 40   # look further, allow more villages
+```
+
+It prints which villages it found and which it left out (not on a road, or no way out). The map area grows with the villages, so the files in `data/` get bigger and every village's route out is measured to the new, farther edge. With more than 8 villages the game shows a drop-down list instead of buttons.
+
 ## Build the map data
 
 The map reads real OpenStreetMap data prepared by a script that needs only Python 3 (no packages):

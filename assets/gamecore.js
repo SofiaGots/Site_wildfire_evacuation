@@ -6,7 +6,7 @@
 (function (root) {
   "use strict";
 
-  var VERSION = 5; // bump when the engine's interface changes; game.js checks it
+  var VERSION = 6; // bump when the engine's interface changes; game.js checks it
 
   var ASSUMPTIONS = {
     // Free-flow driving speed in km/h by OpenStreetMap road class. Rough values for narrow mountain roads.
@@ -20,6 +20,9 @@
     safetyMarginMin: 3,
     // Cars also keep at least this far from the burning area (smoke, radiant heat, embers, a wind shift).
     safetyBufferM: 400,
+    // Drivers prefer roads that stay at least this far from the burning area. They take a road closer than this
+    // (but not closer than safetyBufferM) only if no other way out is open.
+    comfortBufferM: 1500,
     // Fire shape: the standard wind-driven ellipse (Anderson 1983). Wind near the flames is taken as 40 % of the wind speed.
     midflameFactor: 0.4,
     maxLengthToBreadth: 8,
@@ -318,21 +321,30 @@
   // o: { startMin, cars, spreadMin (how long people take to set off), capacityPerHour, detail }
   // Returns the counts and times, `byExit` (cars per exit point, most used first) and, with `detail`, one record per car.
   function simulateConvoy(g, start, closing, o) {
-    var flow = newFlow(g, o.capacityPerHour);
+    var flow = newFlow(g, o.capacityPerHour), comfort = o.comfort || null;
     var list = o.detail ? [] : null;
-    var escaped = 0, firstOut = null, lastOut = null, lastWait = 0, failed = false, firstRoute = null, lastRoute = null;
-    var exits = new Map(), maxDepart = -Infinity;
+    var escaped = 0, risky = 0, firstOut = null, lastOut = null, lastWait = 0, failed = false, firstRoute = null, lastRoute = null;
+    var exits = new Map();
+    // Does the route enter the comfort zone (closer to the fire than drivers like)?
+    function nearFire(r) {
+      if (!comfort) return false;
+      for (var k = 1; k < r.path.length; k++) if (comfort.node[r.path[k]] <= r.times[k]) return true; // k = 0 is the village itself
+      return false;
+    }
     for (var i = 0; i < o.cars; i++) {
       var wish = o.startMin + (o.spreadMin * (i + 0.5)) / o.cars;
-      var rec = { wish: wish, depart: wish, route: null };
+      var rec = { wish: wish, depart: wish, route: null, risky: false };
       if (list) list.push(rec);
       if (failed) continue; // later cars can only do worse
-      var r = fastestEscape(g, start, wish, closing, flow);
+      var r = comfort ? fastestEscape(g, start, wish, comfort, flow) : null;
+      if (!r || !r.ok) r = fastestEscape(g, start, wish, closing, flow); // no road away from the fire: take one closer to it
       if (!r.ok) { failed = true; continue; }
       commitRoute(g, flow, r);
       escaped++;
       rec.depart = r.entries[0];
       rec.route = r;
+      rec.risky = nearFire(r);
+      if (rec.risky) risky++;
       if (firstRoute === null) firstRoute = r;
       var exit = r.path[r.path.length - 1];
       var ex = exits.get(exit);
@@ -345,7 +357,7 @@
     }
     var byExit = Array.from(exits.values()).sort(function (a, b) { return b.cars - a.cars; });
     return {
-      cars: o.cars, escaped: escaped, firstOut: firstOut, lastOut: lastOut, longestWaitMin: lastWait,
+      cars: o.cars, escaped: escaped, risky: risky, firstOut: firstOut, lastOut: lastOut, longestWaitMin: lastWait,
       firstStartMin: o.startMin + (o.spreadMin * 0.5) / o.cars, firstRoute: firstRoute, lastRoute: lastRoute,
       byExit: byExit, list: list
     };

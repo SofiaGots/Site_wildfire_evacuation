@@ -2,7 +2,8 @@
 """Build the site's map data from OpenStreetMap (standard library only).
 
 What it does
-  1. Finds the study villages (Malia, Lofou, Kividez, Monagri) as OSM place nodes.
+  1. Finds the four core study villages (Malia, Lofou, Kividez, Monagri) as OSM place nodes, and by default
+     also every other named village or hamlet within --more-km (default 5) of them that sits on the road network.
   2. Downloads the drivable roads around them (Overpass API) inside a study box.
   3. Builds a road graph and measures, for each village:
        - exits: number of edge-disjoint routes out of the study box (Menger),
@@ -24,6 +25,8 @@ Definitions you should know
 Usage
   python3 tools/build_data.py                 # downloads, caches raw responses in data/raw/
   python3 tools/build_data.py --buffer-km 6   # larger study box
+  python3 tools/build_data.py --more-km 0     # only the four core villages
+  python3 tools/build_data.py --more-km 10    # look further for more villages (bigger map, bigger files)
 """
 import argparse
 import hashlib
@@ -175,6 +178,40 @@ def pick_villages(raw):
         pts = [(c[0], c[1]) for c in chosen.values()]
         centre = (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
     return chosen
+
+
+def extra_places_query(core, km):
+    s, w, n, e = expand_bbox([(v[0], v[1]) for v in core.values()], km)
+    return f'[out:json][timeout:60];node["place"~"^(village|hamlet)$"]["name"]({s},{w},{n},{e});out;'
+
+
+def pick_extra_villages(raw, core, km, limit=40):
+    """Named villages and hamlets within `km` of any core village, other than the core villages themselves.
+    Returns {display name: (lat, lon, osm name)}, nearest to the core villages first."""
+    core_names = {n.lower() for n in core} | {v[2].lower() for v in core.values() if v[2]}
+    found = []
+    for el in raw.get("elements", []):
+        if el.get("type") != "node":
+            continue
+        tags = el.get("tags", {})
+        name = tags.get("name:en") or tags.get("int_name") or tags.get("name")
+        if not name or name.lower() in core_names:
+            continue
+        pt = (el["lat"], el["lon"])
+        dists = [haversine_m(pt, (v[0], v[1])) for v in core.values()]
+        if min(dists) < 400 or min(dists) > km * 1000:
+            continue  # the same place as a core village, or too far away
+        found.append((min(dists), name, pt, tags.get("name") or name))
+    found.sort()
+    out, seen = {}, set()
+    for _, name, pt, osm_name in found:
+        if name.lower() in seen:
+            continue  # two places with one name nearby: keep the nearest
+        seen.add(name.lower())
+        out[name] = (pt[0], pt[1], osm_name)
+        if len(out) >= limit:
+            break
+    return out
 
 
 def parse_overrides(items):
@@ -505,6 +542,8 @@ def villages_geojson(results, others=None):
             "road_nodes": res["road_nodes"],
             "snap_m": round(res["snap_m"]) if res["snap_m"] != math.inf else None,
         }
+        if res.get("extra"):
+            props["extra"] = True
         if props["snap_m"] is not None and props["snap_m"] > SNAP_WARN_M:
             props["warning"] = "village point is far from the nearest road; check the result"
         feats.append(
@@ -528,6 +567,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--buffer-km", type=float, default=4.0, help="margin around the villages' box (default 4)")
     ap.add_argument("--out", default="data", help="output folder (default data)")
+    ap.add_argument(
+        "--more-km", type=float, default=5.0,
+        help="also add every named village or hamlet within this many km of the four core villages (default 5; 0 = core only)",
+    )
+    ap.add_argument("--max-extra", type=int, default=30, help="most extra villages to add (default 30)")
     ap.add_argument(
         "--radius-m", type=float, default=300.0, help="a village = road nodes within this distance of its point (default 300)"
     )
@@ -558,6 +602,14 @@ def main():
             'in tools/build_data.py, or pass its coordinates, e.g.:\n  python3 tools/build_data.py --village "Malia=LAT,LON"'
         )
 
+    core = dict(villages)
+    extra = {}
+    if args.more_km > 0:
+        praw = overpass(extra_places_query(core, args.more_km), cache, "places_more")
+        extra = pick_extra_villages(praw, core, args.more_km, args.max_extra)
+        villages.update(extra)
+        print(f"  plus {len(extra)} more villages and hamlets nearby: {', '.join(extra) or 'none'}")
+
     bbox = expand_bbox([(v[0], v[1]) for v in villages.values()], args.buffer_km)
     print(f"2/4 downloading roads in box S{bbox[0]:.4f} W{bbox[1]:.4f} N{bbox[2]:.4f} E{bbox[3]:.4f}")
     rraw = overpass(roads_query(bbox), cache, "roads")
@@ -574,7 +626,15 @@ def main():
                 f"{args.radius_m:g} m, nearest {r['snap_m']:.0f} m)"
             )
     g, results, critical = variants["paved"]
-    others = {k: v[1] for k, v in variants.items() if k != "paved"}
+    # An extra village is kept only if it sits on the road network and has a way out of the box.
+    drop = {
+        n for n, r in results.items()
+        if n in extra and (r["road_nodes"] == 0 or r["snap_m"] > 300 or r["shortest_exit_km"] is None)
+    }
+    if drop:
+        print(f"  left out (not on the road network, or no way out): {', '.join(sorted(drop))}")
+    results = {n: dict(r, extra=(n in extra)) for n, r in results.items() if n not in drop}
+    others = {k: {n: r for n, r in v[1].items() if n not in drop} for k, v in variants.items() if k != "paved"}
 
     print("4/4 writing files")
     write_json(out / "roads.geojson", roads_geojson(g, bbox, critical))
@@ -589,6 +649,8 @@ def main():
             "box": {"south": bbox[0], "west": bbox[1], "north": bbox[2], "east": bbox[3]},
             "buffer_km": args.buffer_km,
             "village_radius_m": args.radius_m,
+            "more_km": args.more_km,
+            "extra_villages": [n for n, r in results.items() if r.get("extra")],
             "road_classes_downloaded": HIGHWAYS.split("|"),
             "road_sets": {
                 "paved": "headline: every downloaded class except highway=track",

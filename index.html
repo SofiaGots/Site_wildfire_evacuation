@@ -7,7 +7,7 @@
   <title>Can they get out in time? | EGRESS-CY</title>
   <meta name="description" content="Start a fire on the map of a Troodos village and see whether the people can drive out before the roads close.">
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-  <link rel="stylesheet" href="assets/style.css?v=5">
+  <link rel="stylesheet" href="assets/style.css?v=6">
   <script src="assets/site.js" defer></script>
 </head>
 <body data-page="game">
@@ -104,7 +104,7 @@
 
       <section class="card">
         <h2>Try an example</h2>
-        <p class="muted small">Each one puts a fire on the village's main road and sets the wind and the people.</p>
+        <p class="muted small">Each one puts a fire about 3 km up the village's main road and sets the wind and the people.</p>
         <div class="buttons" id="examples">
           <button type="button" data-example="early">Leave early</button>
           <button type="button" data-example="late">Leave late</button>
@@ -117,7 +117,7 @@
     <section class="card legend-card" aria-labelledby="legend-title">
       <h2 id="legend-title">What you see on the map</h2>
       <ul class="legend">
-        <li><span class="key"><i class="k-village"></i></span><span><b>Yellow dots with names:</b> the four villages. Click one to choose it.</span></li>
+        <li><span class="key"><i class="k-village"></i></span><span><b>Yellow dots with names:</b> the villages. Click one to choose it.</span></li>
         <li><span class="key"><i class="k-fire-dot"></i></span><span><b>Orange dot:</b> where the fire starts. Click the map again to move it.</span></li>
         <li><span class="key"><i class="k-burn"></i></span><span><b>Orange area:</b> the ground that is burning at the minute shown under the map. It grows as time passes and stretches the way the wind blows.</span></li>
         <li><span class="key"><i class="k-danger"></i></span><span><b>Red dashed line:</b> the danger zone, the burning area plus 400 m and about 3 minutes of warning. Cars do not drive into it.</span></li>
@@ -126,7 +126,7 @@
         <li><span class="key"><i class="k-first"></i></span><span><b>Blue line:</b> the road the first car takes.</span></li>
         <li><span class="key"><i class="k-others"></i></span><span><b>Amber dashed lines:</b> other roads that cars take when the first one is full or closed.</span></li>
         <li><span class="key"><i class="k-base"></i></span><span><b>Grey dashed line:</b> the road the first car would take if there were no fire.</span></li>
-        <li><span class="key"><i class="k-dots"></i></span><span><b>Small dots:</b> the cars. <b class="c-wait">Grey</b> still at home, <b class="c-drive">blue</b> driving, <b class="c-out">green</b> out of the area, <b class="c-stuck">red</b> cut off by the fire.</span></li>
+        <li><span class="key"><i class="k-dots"></i></span><span><b>Small dots:</b> the cars. <b class="c-wait">Grey</b> still at home, <b class="c-drive">blue</b> driving, <b class="c-near">orange</b> driving close to the fire (within 1.5 km), <b class="c-out">green</b> out of the area, <b class="c-stuck">red</b> cut off by the fire.</span></li>
         <li><span class="key"><i class="k-frame"></i></span><span><b>Dotted frame:</b> the edge of the area. A car that reaches it counts as out.</span></li>
       </ul>
       </section>
@@ -136,10 +136,10 @@
     <h2 id="plain-title">How it works, in simple words</h2>
     <p>This is not a prediction of a real fire. It answers one question: <em>if a fire started here, in this wind, and people left at this time, would they get out?</em> The computer does five things.</p>
     <ol>
-      <li><b>It knows the roads.</b> Every road around the four villages comes from OpenStreetMap, with a driving speed for each kind of road: 20 km/h on village streets up to 50 km/h on main roads.</li>
+      <li><b>It knows the roads.</b> Every road in the area comes from OpenStreetMap, with a driving speed for each kind of road: 20 km/h on village streets up to 50 km/h on main roads.</li>
       <li><b>It grows the fire.</b> The fire starts where you click and spreads as an oval that stretches the way the wind blows. More wind and drier plants make it faster. Real fires are messier: hills and embers are not included.</li>
       <li><b>It closes roads.</b> A road is closed a few minutes before the fire gets near, and cars stay at least 400 m away from the flames.</li>
-      <li><b>It sends the cars.</b> At the minute a car sets off, it looks for the road that gets it out soonest. A road lets only so many cars in per hour, so queues form, and when one road fills up, later cars take another road if that is faster.</li>
+      <li><b>It sends the cars.</b> At the minute a car sets off, it looks for the road that gets it out soonest and keeps away from the fire: it takes a road within 1.5 km of the flames only if no other road is open. A road lets only so many cars in per hour, so queues form, and when one road fills up, later cars take another road if that is faster.</li>
       <li><b>It counts.</b> A car is out when it reaches the edge of the area before the roads on its way close. The number to look at is "leave by": the last minute a car can still set off and make it. Trying many starting minutes finds it.</li>
     </ol>
     <p>The exact minutes are not to be trusted. What the game is good for is comparing: leave 10 minutes earlier, change the wind, add more cars, and see what changes. More in <a href="about.html">About</a>.</p>
@@ -147,7 +147,7 @@
 </main>
 <footer id="site-footer"></footer>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="assets/gamecore.js?v=5"></script>
-<script src="assets/game.js?v=5"></script>
+<script src="assets/gamecore.js?v=6"></script>
+<script src="assets/game.js?v=6"></script>
 </body>
 </html>
