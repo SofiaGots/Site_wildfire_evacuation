@@ -1,0 +1,9 @@
+.git
+.github
+.gitignore
+.forge_handoff.json
+.DS_Store
+node_modules
+__pycache__
+tools
+*.md
