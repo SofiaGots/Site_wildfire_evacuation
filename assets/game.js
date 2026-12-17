@@ -481,18 +481,108 @@
     ].forEach(function (t) { ul.appendChild(el("li", t)); });
   }
 
+  var BASEMAPS = [
+    {
+      tiles: [
+        "https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
+        "https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
+        "https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
+        "https://d.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png"
+      ],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+    },
+    {
+      tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    },
+    {
+      tiles: [
+        "https://a.tile.opentopomap.org/{z}/{x}/{y}.png",
+        "https://b.tile.opentopomap.org/{z}/{x}/{y}.png",
+        "https://c.tile.opentopomap.org/{z}/{x}/{y}.png"
+      ],
+      tileSize: 256,
+      maxzoom: 17,
+      attribution: 'Map data: &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, SRTM | Map style: &copy; <a href="https://opentopomap.org">OpenTopoMap</a>'
+    }
+  ];
+
+  function basemapSourceSpec(idx) {
+    var b = BASEMAPS[idx];
+    return { type: "raster", tiles: b.tiles, tileSize: b.tileSize, maxzoom: b.maxzoom, attribution: b.attribution };
+  }
+
   function setupMap() {
     var b = meta.box;
+    var basemapIndex = 0;
+    var basemapLoaded = false;
+    var basemapErrors = 0;
+    var fallbackTimer = null;
+
     map = new maplibregl.Map({
       container: "map",
       bounds: [[b.west, b.south], [b.east, b.north]],
       fitBoundsOptions: { padding: 20 },
+      preserveDrawingBuffer: true,
+      fadeDuration: 0,
       style: {
         version: 8,
-        sources: { osm: { type: "raster", tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], tileSize: 256, maxzoom: 19, attribution: "&copy; OpenStreetMap contributors" } },
-        layers: [{ id: "osm", type: "raster", source: "osm" }]
+        sources: { basemap: basemapSourceSpec(0) },
+        layers: [
+          { id: "bg", type: "background", paint: { "background-color": "#e8ece6" } },
+          { id: "basemap", type: "raster", source: "basemap" }
+        ]
       }
     });
+
+    function switchBasemap() {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+      if (basemapLoaded || basemapIndex + 1 >= BASEMAPS.length) return;
+      basemapIndex += 1;
+      basemapErrors = 0;
+      var style = map.getStyle && map.getStyle();
+      var layers = (style && style.layers) || [];
+      var beforeId;
+      for (var i = 0; i < layers.length; i++) {
+        if (layers[i].id === "basemap" && i + 1 < layers.length) {
+          beforeId = layers[i + 1].id;
+          break;
+        }
+      }
+      if (map.getLayer("basemap")) map.removeLayer("basemap");
+      if (map.getSource("basemap")) map.removeSource("basemap");
+      map.addSource("basemap", basemapSourceSpec(basemapIndex));
+      map.addLayer({ id: "basemap", type: "raster", source: "basemap" }, beforeId);
+      if (basemapIndex + 1 < BASEMAPS.length) {
+        fallbackTimer = setTimeout(switchBasemap, 4000);
+      }
+    }
+
+    map.on("sourcedata", function (e) {
+      if (e && e.sourceId === "basemap" && e.tile && e.tile.state === "loaded") {
+        basemapLoaded = true;
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+    });
+
+    map.on("error", function (e) {
+      if (!basemapLoaded && e && e.sourceId === "basemap") {
+        basemapErrors += 1;
+        var st = e.error && e.error.status;
+        if (basemapErrors >= 2 || st === 403 || st === 404 || st === 429) {
+          switchBasemap();
+        }
+      }
+    });
+
+    fallbackTimer = setTimeout(switchBasemap, 4000);
+
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
     function labels() {
@@ -615,10 +705,14 @@
           var s = starts[state.village];
           map.jumpTo({ center: [s.lon, s.lat], zoom: 12.2 });
         }
+        map.once("idle", function () {
+          map.triggerRepaint();
+          $("map").setAttribute("data-map-ready", "true");
+        });
       });
     })
     .catch(function (err) {
-      if (/map library/.test(err.message)) fail("The map could not load. It needs a connection to unpkg.com (the map code) and openstreetmap.org (the map pictures). Check your connection or any ad blocker, then reload the page.");
+      if (/map library/.test(err.message)) fail("The map could not load. It needs a connection to unpkg.com (the map code) and the map tile servers (the map background). Check your connection or any ad blocker, then reload the page.");
       else fail("The game could not start: " + err.message + ". Open the site through a web server and check that the files in data/ exist.");
     });
 })();
